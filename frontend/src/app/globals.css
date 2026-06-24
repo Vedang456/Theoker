@@ -1,0 +1,433 @@
+/* ─────────────────────────────────────
+   Theoker — Global Styles
+   Palette: "Lamplit study / observatory desk" — warm ink + brass (Helios) accent.
+   A calm, human tool-for-thought aesthetic (deliberately not the generic AI purple).
+   Themeable via [data-theme="light|dark"] on <html>.
+   ───────────────────────────────────── */
+
+:root,
+[data-theme="dark"] {
+  /* Color palette — warm ink at night, lit by brass */
+  --bg-primary: #13110d;
+  --bg-secondary: #1b1813;
+  --bg-tertiary: #231e17;
+  --bg-card: #1e1a14;
+  --bg-hover: #2a241b;
+  --bg-input: #171410;
+
+  --text-primary: #efe9dc;
+  --text-secondary: #b0a892;
+  --text-muted: #857c69;
+
+  --accent-primary: #e0a43a;     /* Helios brass — the signature warm light */
+  --accent-secondary: #e8be6e;   /* lighter brass for links / highlights */
+  --accent-contrast: #1c1408;    /* readable text ON the accent */
+  --accent-hover: #ecb455;
+  --accent-glow: rgba(224, 164, 58, 0.16);
+  --accent-border: rgba(224, 164, 58, 0.30);
+
+  --border-color: #332c20;
+  --border-light: #241f17;
+
+  --success: #5aa86f;            /* muted leaf green — knowledge that grows */
+  --warning: #d98a2b;
+  --error: #d96a5b;              /* warm terracotta, not alarm-red */
+
+  /* Spacing */
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-2xl: 48px;
+
+  /* Typography */
+  --font-sans: var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", "Fira Code", monospace;
+
+  /* Radius */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 8px 30px rgba(0, 0, 0, 0.5);
+  --shadow-glow: 0 0 40px rgba(224, 164, 58, 0.12);
+
+  /* Transitions */
+  --transition-fast: 150ms ease;
+  --transition-normal: 250ms ease;
+  --transition-slow: 400ms ease;
+
+  /* OS desktop chrome — warm lamplight pooling on dark wood */
+  --desktop-bg: radial-gradient(circle at 18% 12%, #3a2a12 0%, transparent 48%),
+    radial-gradient(circle at 88% 85%, #2a2216 0%, transparent 52%),
+    linear-gradient(135deg, #100e0a 0%, #17140e 100%);
+  --topbar-bg: rgba(24, 21, 16, 0.72);
+  --topbar-border: rgba(255, 240, 210, 0.08);
+  --window-bg: var(--bg-secondary);
+  --window-border: var(--border-color);
+  --window-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.4);
+  --titlebar-bg: rgba(30, 26, 20, 0.6);
+  --dock-bg: rgba(22, 19, 14, 0.85);
+}
+
+/* ─────────────────────────────────────
+   Light theme
+   ───────────────────────────────────── */
+
+[data-theme="light"] {
+  /* Daylight on paper — parchment + ink, brass accent */
+  --bg-primary: #ece5d8;
+  --bg-secondary: #f6f1e7;
+  --bg-tertiary: #efe8da;
+  --bg-card: #fffdf7;
+  --bg-hover: #ece4d4;
+  --bg-input: #fffdf7;
+
+  --text-primary: #2b2519;
+  --text-secondary: #6c6353;
+  --text-muted: #9a9080;
+
+  --accent-primary: #b1741a;     /* deeper brass for contrast on paper */
+  --accent-secondary: #925f12;
+  --accent-contrast: #fff8ec;
+  --accent-hover: #9c6415;
+  --accent-glow: rgba(177, 116, 26, 0.14);
+  --accent-border: rgba(177, 116, 26, 0.30);
+
+  --border-color: #ddd2bd;
+  --border-light: #e8dfcd;
+
+  --success: #3f8c57;
+  --warning: #b1741a;
+  --error: #c0533f;
+
+  --shadow-sm: 0 1px 3px rgba(80, 60, 30, 0.08);
+  --shadow-md: 0 4px 12px rgba(80, 60, 30, 0.1);
+  --shadow-lg: 0 8px 30px rgba(80, 60, 30, 0.14);
+  --shadow-glow: 0 0 30px rgba(177, 116, 26, 0.14);
+
+  --desktop-bg: radial-gradient(circle at 18% 12%, #f5e6c8 0%, transparent 48%),
+    radial-gradient(circle at 88% 85%, #efe3cf 0%, transparent 52%),
+    linear-gradient(135deg, #e9e1d1 0%, #f3ece0 100%);
+  --topbar-bg: rgba(246, 241, 231, 0.8);
+  --topbar-border: rgba(60, 45, 20, 0.1);
+  --window-bg: var(--bg-secondary);
+  --window-border: var(--border-color);
+  --window-shadow: 0 24px 60px rgba(90, 70, 35, 0.16), 0 2px 8px rgba(90, 70, 35, 0.1);
+  --titlebar-bg: rgba(255, 253, 247, 0.7);
+  --dock-bg: rgba(255, 253, 247, 0.85);
+}
+
+/* Smooth theme transitions on color-bearing surfaces */
+body,
+.card,
+.input,
+.btn {
+  transition: background-color var(--transition-normal), color var(--transition-normal),
+    border-color var(--transition-normal);
+}
+
+/* ─────────────────────────────────────
+   Reset & Base
+   ───────────────────────────────────── */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  font-family: var(--font-sans);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  line-height: 1.6;
+  min-height: 100vh;
+}
+
+a {
+  color: var(--accent-secondary);
+  text-decoration: none;
+  transition: color var(--transition-fast);
+}
+
+a:hover {
+  color: var(--accent-primary);
+}
+
+/* ─────────────────────────────────────
+   Buttons
+   ───────────────────────────────────── */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border: none;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  white-space: nowrap;
+}
+
+.btn-primary {
+  background: var(--accent-primary);
+  color: var(--accent-contrast);
+  font-weight: 600;
+}
+
+.btn-primary:hover {
+  background: var(--accent-hover);
+  box-shadow: var(--shadow-glow);
+  transform: translateY(-1px);
+}
+
+.btn-secondary {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+}
+
+.btn-secondary:hover {
+  background: var(--bg-hover);
+  border-color: var(--accent-primary);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.btn-ghost:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.btn-danger {
+  background: transparent;
+  color: var(--error);
+  border: 1px solid transparent;
+}
+
+.btn-danger:hover {
+  background: rgba(239, 83, 80, 0.1);
+  border-color: var(--error);
+}
+
+/* ─────────────────────────────────────
+   Inputs
+   ───────────────────────────────────── */
+
+.input {
+  width: 100%;
+  padding: 10px 14px;
+  background: var(--bg-input);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  outline: none;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.input:focus {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+.input::placeholder {
+  color: var(--text-muted);
+}
+
+textarea.input {
+  resize: vertical;
+  min-height: 120px;
+  line-height: 1.6;
+}
+
+/* ─────────────────────────────────────
+   Cards
+   ───────────────────────────────────── */
+
+.card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: var(--space-lg);
+  transition: all var(--transition-normal);
+}
+
+.card:hover {
+  border-color: var(--accent-primary);
+  box-shadow: var(--shadow-glow);
+  transform: translateY(-2px);
+}
+
+/* ─────────────────────────────────────
+   Badge
+   ───────────────────────────────────── */
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  border-radius: 20px;
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-color);
+}
+
+.badge-note {
+  color: var(--accent-secondary);
+  border-color: var(--accent-primary);
+  background: var(--accent-glow);
+}
+
+.badge-pdf {
+  color: var(--error);
+  border-color: var(--error);
+  background: rgba(239, 83, 80, 0.1);
+}
+
+.badge-processing {
+  color: var(--warning);
+  border-color: var(--warning);
+  background: rgba(255, 167, 38, 0.1);
+}
+
+.badge-ready {
+  color: var(--success);
+  border-color: var(--success);
+  background: rgba(0, 201, 167, 0.1);
+}
+
+/* ─────────────────────────────────────
+   Layout helpers
+   ───────────────────────────────────── */
+
+.container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 var(--space-lg);
+}
+
+.flex {
+  display: flex;
+}
+
+.flex-col {
+  flex-direction: column;
+}
+
+.gap-sm {
+  gap: var(--space-sm);
+}
+
+.gap-md {
+  gap: var(--space-md);
+}
+
+.gap-lg {
+  gap: var(--space-lg);
+}
+
+/* ─────────────────────────────────────
+   Scrollbar
+   ───────────────────────────────────── */
+
+::-webkit-scrollbar {
+  width: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-color);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+/* ─────────────────────────────────────
+   Animations
+   ───────────────────────────────────── */
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+/* Blinking cursor for streaming chat responses (ChatGPT-style typewriter). */
+.stream-cursor {
+  display: inline-block;
+  width: 0.5em;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  background: var(--accent-secondary);
+  border-radius: 1px;
+  animation: blink 1s step-end infinite;
+}
+
+@keyframes blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn var(--transition-normal) ease forwards;
+}
+
+.skeleton {
+  animation: pulse 1.5s ease-in-out infinite;
+  background: var(--bg-tertiary);
+  border-radius: var(--radius-sm);
+}
