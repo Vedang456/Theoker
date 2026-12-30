@@ -11,7 +11,6 @@ from app.core.config import settings
 from app.models.knowledge_object import KnowledgeObject
 from app.models.document_chunk import DocumentChunk
 from app.services.embeddings import embed_texts
-from app.services.forge.categorise import enrich_knowledge_object
 from app.services.forge.chunk import chunk_text
 from app.services.forge.extract import extract_text_from_file
 from app.vision.core import Blocked
@@ -83,34 +82,10 @@ async def forge_knowledge_object(
 
         await db.flush()
 
-        # V2 enrichment (summary + topics + entities). Best-effort: a failure here
-        # (e.g. LLM rate-limit or no key) must NOT fail ingestion — the object is
-        # still fully searchable from its embeddings.
-        enrichment = {"enriched": False}
-        try:
-            # In a savepoint, so a failure here cannot undo the stored chunks.
-            async with db.begin_nested():
-                enrichment = await enrich_knowledge_object(db, ko, content)
-        except Exception as e:  # noqa: BLE001 — enrichment is intentionally non-fatal
-            logger.exception("Enrichment failed for %s", knowledge_object_id)
-            enrichment = {"enriched": False, "error": (str(e) or type(e).__name__)[:200]}
-        else:
-            if not enrichment["enriched"]:
-                logger.warning(
-                    "Enrichment failed for %s: %s", knowledge_object_id, enrichment.get("reason")
-                )
-
-        # Update metadata with Forge output
+        # No per-file topics: they are built from the vector map (services/topics.py).
         # Errors from an earlier run are dropped so they don't outlive a successful retry.
         metadata = {k: v for k, v in ko.metadata_.items() if k not in ("error", "enrichment_error")}
-        metadata.update(
-            status="ready",
-            chunk_count=len(chunks),
-            word_count=len(content.split()),
-            enriched=enrichment["enriched"],
-        )
-        if not enrichment["enriched"]:
-            metadata["enrichment_error"] = enrichment.get("error") or enrichment.get("reason")
+        metadata.update(status="ready", chunk_count=len(chunks), word_count=len(content.split()))
         ko.metadata_ = metadata
 
         # Drop the raw uploaded file unless the user opted to keep it as a backup.

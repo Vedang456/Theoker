@@ -35,6 +35,7 @@ export interface VectorPoint {
   id: string; // the file's entry
   title: string;
   path: string | null;
+  topic: string;
   folder: string;
   kind: string;
   chunks: number;
@@ -54,7 +55,7 @@ export interface VectorMapData {
   model: string;
   dimensions: number;
   method: string;
-  groups: Record<"folder" | "kind", Group[]>;
+  groups: Record<"topic" | "folder" | "kind", Group[]>;
 }
 
 export const vectors = {

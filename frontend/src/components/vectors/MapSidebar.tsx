@@ -1,7 +1,7 @@
 "use client";
 
 import type { VectorMapData, VectorPoint } from "@/lib/api";
-import { PALETTE } from "./fields";
+import { FIELDS, PALETTE } from "./fields";
 import type { MapView } from "./MapFilters";
 import { muted, panel } from "./mapStyles";
 
@@ -28,7 +28,7 @@ export default function MapSidebar({ data, view, colours, selected, onChange, on
           <button className="btn btn-ghost" style={{ fontSize: "0.75rem", padding: "2px 8px" }} onClick={onClear}>← Colours</button>
           <p style={{ fontWeight: 600, marginTop: 8, overflowWrap: "anywhere" }}>{selected.title}</p>
           <p style={muted}>{selected.path ?? selected.folder}</p>
-          <p style={muted}>{selected.kind} · {selected.chunks} chunk(s)</p>
+          <p style={muted}>{selected.topic} · {selected.kind} · {selected.chunks} chunk(s)</p>
           {selected.path && (
             <button className="btn btn-ghost" style={{ fontSize: "0.75rem", padding: "2px 8px" }} onClick={() => onMove(selected.path!)}>Move or rename</button>
           )}
@@ -36,7 +36,7 @@ export default function MapSidebar({ data, view, colours, selected, onChange, on
         </>
       ) : (
         <>
-          <p style={{ fontWeight: 600, marginBottom: 8 }}>{colourBy === "folder" ? "Folders" : "File types"}</p>
+          <p style={{ fontWeight: 600, marginBottom: 8 }}>{FIELDS.find((x) => x.key === colourBy)?.label}</p>
           {groups.slice(0, PALETTE.length).map(({ value, count }) => (
             <button
               key={value}

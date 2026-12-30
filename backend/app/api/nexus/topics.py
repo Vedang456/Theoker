@@ -1,37 +1,37 @@
 """
-Nexus — Topic Routes (V2 Knowledge Modeling).
+Nexus — Topic Routes.
 
-Lists the topics & entities extracted across the user's knowledge base, with the
-number of objects tagged by each — the basis for browsing/grouping by topic/domain
-and, later, the knowledge graph.
-
-Domain: Nexus (Personal Context Layer)
+Topics are built from the vector map (services/topics.py), only when asked.
 """
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
 
-from app.core.deps import get_db, get_current_user
-from app.models.user import User
+from app.core.deps import get_current_user, get_db
 from app.models.topic import Topic, knowledge_topics
+from app.models.user import User
 from app.schemas.knowledge import TopicWithCount
-from app.services.curator import normalize_topics
+from app.services import topics
 
 router = APIRouter()
 
 
-@router.post("/normalize")
-async def normalize(
-    dry_run: bool = False,
-    threshold: float = 0.78,
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
+@router.get("/status")
+async def topic_status(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """How many indexed files are not in a topic yet."""
+    return await topics.status(db, current_user.id)
+
+
+@router.post("/build")
+async def build_topics(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """
-    Tidy the topic graph: merge near-duplicate category nodes (by local-embedding
-    similarity) into a canonical node. dry_run=true reports proposed merges only.
+    Group the vector map into topics and name them, replacing the old ones. Sends the
+    names and short masked excerpts of a few files per group to the chat model.
     """
-    return await normalize_topics(db, current_user.id, threshold=threshold, dry_run=dry_run)
+    try:
+        return await topics.build(db, current_user.id)
+    except topics.Busy as e:
+        raise HTTPException(409, str(e))
 
 
 @router.get("", response_model=list[TopicWithCount])
@@ -40,7 +40,7 @@ async def list_topics(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """List the user's topics/entities with how many knowledge objects use each."""
+    """List the user's topics with how many files each holds."""
     count_col = func.count(knowledge_topics.c.knowledge_object_id).label("count")
     stmt = (
         select(Topic.id, Topic.name, Topic.kind, count_col)
@@ -53,7 +53,4 @@ async def list_topics(
         stmt = stmt.where(Topic.kind == kind)
 
     result = await db.execute(stmt)
-    return [
-        TopicWithCount(id=row.id, name=row.name, kind=row.kind, count=row.count)
-        for row in result.all()
-    ]
+    return [TopicWithCount(id=r.id, name=r.name, kind=r.kind, count=r.count) for r in result.all()]

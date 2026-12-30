@@ -1,7 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { vectors, VectorMapData, VectorPoint } from "@/lib/api";
+import FileTable from "@/components/vectors/FileTable";
 import { OTHER, PALETTE } from "@/components/vectors/fields";
 import MapFilters, { MapView, START } from "@/components/vectors/MapFilters";
 import MapSidebar from "@/components/vectors/MapSidebar";
@@ -11,10 +13,12 @@ import VectorCanvas from "@/components/vectors/VectorCanvas";
 import IndexPanel from "@/components/watchdog/IndexPanel";
 import MovePanel from "@/components/watchdog/MovePanel";
 
-export default function VectorMapPage() {
+function VectorMap() {
   const [data, setData] = useState<VectorMapData | null>(null);
   const [error, setError] = useState("");
-  const [view, setView] = useState<MapView>(START);
+  // "Show on map" from Knowledge arrives as ?topic=Name.
+  const topic = useSearchParams().get("topic");
+  const [view, setView] = useState<MapView>(() => (topic ? { ...START, filters: { ...START.filters, topic } } : START));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [moving, setMoving] = useState<string | null>(null);
 
@@ -47,6 +51,7 @@ export default function VectorMapPage() {
     (p: VectorPoint) => {
       const q = query.trim().toLowerCase();
       return (
+        (!filters.topic || p.topic === filters.topic) &&
         (!filters.folder || p.folder === filters.folder) &&
         (!filters.kind || p.kind === filters.kind) &&
         (!q || `${p.title} ${p.path ?? ""} ${p.text}`.toLowerCase().includes(q))
@@ -54,7 +59,8 @@ export default function VectorMapPage() {
     },
     [filters, query],
   );
-  const shown = useMemo(() => points.filter(matches).length, [points, matches]);
+  const visible = useMemo(() => points.filter(matches), [points, matches]);
+  const shown = visible.length;
   const selected = points.find((p) => p.id === selectedId) ?? null;
   const onSelect = useCallback((p: VectorPoint | null) => setSelectedId(p?.id ?? null), []);
 
@@ -101,8 +107,18 @@ export default function VectorMapPage() {
               onMove={setMoving}
             />
           </div>
+          <FileTable points={visible} selectedId={selectedId} onSelect={(p) => setSelectedId(p.id)} onMove={setMoving} />
         </>
       )}
     </div>
+  );
+}
+
+/** Reading the address needs a Suspense boundary around it. */
+export default function VectorMapPage() {
+  return (
+    <Suspense>
+      <VectorMap />
+    </Suspense>
   );
 }

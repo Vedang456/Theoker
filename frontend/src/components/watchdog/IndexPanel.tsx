@@ -66,13 +66,19 @@ export default function IndexPanel({ onDone }: { onDone?: () => void }) {
   const { progress } = status;
   const changes = status.changes ?? 0;
   const first = status.first_build ?? false;
+  const unassigned = status.unassigned ?? 0; // indexed, but in no topic yet
+  const todo = changes + unassigned;
 
   return (
     <section className={styles.panel}>
       <h3>Vector map</h3>
       {running ? (
         <>
-          <p>Updating: {progress.done + progress.skipped} of {progress.total} files ({progress.skipped} skipped).</p>
+          <p>
+            {progress.stage === "topics"
+              ? "Sorting files into topics…"
+              : `Updating: ${progress.done + progress.skipped} of ${progress.total} files (${progress.skipped} skipped).`}
+          </p>
           <progress value={progress.done + progress.skipped} max={progress.total || 1} />
           <div className={styles.actions}>
             <button className="btn btn-ghost" onClick={() => watchdog.indexStop()}>Stop (you can continue later)</button>
@@ -82,7 +88,7 @@ export default function IndexPanel({ onDone }: { onDone?: () => void }) {
         <>
           <p>
             {changes === 0
-              ? `Up to date: ${status.indexed} file(s).`
+              ? `Up to date: ${status.indexed} file(s).${unassigned ? ` ${unassigned} not in a topic yet.` : ""}`
               : `${first ? "Not built yet" : "Out of date"}: ${status.new} new, ${status.changed} changed, ${status.deleted} deleted.`}
           </p>
           <label className={styles.muted}>
@@ -90,15 +96,16 @@ export default function IndexPanel({ onDone }: { onDone?: () => void }) {
           </label>
           {changes > 0 && (
             <p className={styles.muted}>
-              The text of new and changed files is sent to OpenAI, masked, without a preview of each one.
+              The text of new and changed files is sent to OpenAI, masked, without a preview of each one. New files join
+              the closest topic; on the first build, topics are also named from a few excerpts per group.
             </p>
           )}
           <div className={styles.actions}>
             <button className="btn btn-ghost" disabled={checking} onClick={() => { setChecking(true); refresh(true); }}>
               {checking ? "Checking…" : "Check again"}
             </button>
-            <button className="btn btn-primary" disabled={changes === 0} onClick={start}>
-              {first ? "Build vector map" : "Update"}
+            <button className="btn btn-primary" disabled={todo === 0} onClick={start}>
+              {first ? "Build vector map and topics" : "Update"}
             </button>
           </div>
         </>

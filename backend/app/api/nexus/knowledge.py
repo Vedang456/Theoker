@@ -19,7 +19,7 @@ from app.models.user import User
 from app.models.knowledge_object import KnowledgeObject
 from app.models.topic import Topic, knowledge_topics
 from app.schemas.knowledge import KnowledgeCreate, KnowledgePatch, KnowledgeResponse, TopicOut, SourceBrief
-from app.services.forge.categorise import prune_or_reaggregate_nodes, reaggregate_node
+from app.services.forge.categorise import prune_or_reaggregate_nodes
 from app.services.forge.pipeline import forge_knowledge_object
 from app.db.session import async_session
 

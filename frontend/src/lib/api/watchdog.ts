@@ -52,12 +52,14 @@ export interface IndexStatus {
     skipped: number;
     removed: number;
     error: string | null;
+    stage: "files" | "topics";
   };
   indexed?: number;
   new?: number;
   changed?: number;
   deleted?: number;
   changes?: number;
+  unassigned?: number;
   first_build?: boolean;
 }
 

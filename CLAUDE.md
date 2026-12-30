@@ -83,7 +83,10 @@ from its remaining sources, and prunes any node left with zero sources. (`DELETE
 still exists for a full-category wipe but is not surfaced in the UI.)
 
 **Vector Map:** `/dashboard/vectors` draws one dot per file (mean of its chunk vectors), placed by PCA then
-t-SNE (`services/vector_map.py`), with filters and colouring by folder or type.
+t-SNE (`services/vector_map.py`), with filters, colouring by topic, folder or type, and a file list below.
+
+**Topics:** built by grouping file vectors (`services/topics.py`). A map update builds them the first time and
+afterwards places new files in the closest one (no AI call); **Rebuild topics** on Knowledge regroups all.
 
 **Adding knowledge:** files come from the watched folders: the **Build vector map** button or
 `scripts/index.py` (`watchdog/indexer.py`). It never runs on its own. The upload API remains but has no

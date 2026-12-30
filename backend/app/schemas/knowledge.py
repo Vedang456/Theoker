@@ -60,6 +60,7 @@ class SourceBrief(BaseModel):
     type: str
     summary: str | None = None
     status: str = "ready"
+    path: str | None = None  # where the file is, if read from this computer
 
     model_config = {"from_attributes": True}
 

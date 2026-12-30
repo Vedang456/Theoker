@@ -1,7 +1,8 @@
 /** What the map can be filtered and coloured by. The backend sends the values and counts. */
-export type Field = "folder" | "kind";
+export type Field = "topic" | "folder" | "kind";
 
 export const FIELDS: { key: Field; label: string }[] = [
+  { key: "topic", label: "Topic" },
   { key: "folder", label: "Folder" },
   { key: "kind", label: "File type" },
 ];

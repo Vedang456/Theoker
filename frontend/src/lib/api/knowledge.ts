@@ -52,16 +52,18 @@ export interface TopicWithCount {
   count: number;
 }
 
-export interface NormalizeResult {
-  merges: { into: string; merged: string[] }[];
-  pairs: { a: string; b: string; sim: number }[];
-  threshold: number;
+export interface TopicStatus {
+  files: number;
+  unassigned: number;
+  topics: number;
+  building: boolean;
 }
 
 export const topics = {
+  status: () => request<TopicStatus>("/topics/status"),
+  build: () => request<{ topics: number; files: number; unnamed: number }>("/topics/build", { method: "POST" }),
   list: (kind?: "topic" | "entity") =>
     request<TopicWithCount[]>(`/topics${kind ? `?kind=${kind}` : ""}`),
-  normalize: () => request<NormalizeResult>("/topics/normalize", { method: "POST" }),
 };
 
 // ─────────────────────────────────────
@@ -73,6 +75,7 @@ export interface SourceBrief {
   type: string;
   summary: string | null;
   status: string;
+  path?: string | null;
 }
 
 export interface KnowledgeNode {

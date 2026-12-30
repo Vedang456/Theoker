@@ -218,6 +218,7 @@ async def get_node(
             type=s.type,
             summary=s.summary,
             status=(s.metadata_ or {}).get("status", "ready"),
+            path=(s.metadata_ or {}).get("watch_path"),
         )
         for s in rows.scalars().all()
     ]

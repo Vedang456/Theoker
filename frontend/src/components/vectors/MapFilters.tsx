@@ -11,7 +11,7 @@ export interface MapView {
   hideOthers: boolean;
 }
 
-export const START: MapView = { filters: { folder: "", kind: "" }, query: "", colourBy: "folder", hideOthers: false };
+export const START: MapView = { filters: { topic: "", folder: "", kind: "" }, query: "", colourBy: "topic", hideOthers: false };
 
 const label: CSSProperties = { display: "flex", flexDirection: "column", gap: 3, fontSize: "0.75rem", color: "var(--text-secondary)" };
 

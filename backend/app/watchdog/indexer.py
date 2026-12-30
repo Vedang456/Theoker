@@ -25,6 +25,7 @@ from app.services.embeddings import EmbeddingError, embed_texts
 from app.services.forge.categorise import prune_or_reaggregate_nodes
 from app.services.forge.chunk import chunk_text
 from app.services.forge.extract import file_type
+from app.services import topics
 from app.vision.core import Blocked
 from app.watchdog import loader, service
 from app.watchdog.catalog import CatalogEntry
@@ -53,8 +54,10 @@ async def status(user_id: UUID, include_code: bool, fresh: bool) -> dict:
         return result
     plan = await make_plan(user_id, include_code, fresh)
     counts = {"new": len(plan.new), "changed": len(plan.changed), "deleted": len(plan.deleted)}
+    async with async_session() as db:
+        unassigned = (await topics.status(db, user_id))["unassigned"]
     return result | counts | {
-        "indexed": plan.indexed, "changes": sum(counts.values()), "first_build": not plan.indexed,
+        "unassigned": unassigned, "indexed": plan.indexed, "changes": sum(counts.values()), "first_build": not plan.indexed,
     }
 
 
@@ -67,6 +70,7 @@ class Progress:
     removed: int = 0
     error: str | None = None
     stop: bool = False
+    stage: str = "files"  # then "topics"
 
 
 progress = Progress()
@@ -267,6 +271,10 @@ async def run(user_id: UUID, include_code: bool) -> Progress:
             used = await _store(user_id, group, limit, used)
             _save_skipped(skipped)
             flow.record("store", "Vector map updated", f"{progress.done} file(s)", source="forge")
+            if not progress.stop:  # the same step keeps the topics current
+                progress.stage = "topics"
+                async with async_session() as db:
+                    await topics.place_new(db, user_id)
         except (EmbeddingError, ValueError) as e:
             progress.error = getattr(e, "message", str(e))
         except Exception as e:

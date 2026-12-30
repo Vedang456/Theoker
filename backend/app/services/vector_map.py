@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.models.document_chunk import DocumentChunk
 from app.models.knowledge_object import KnowledgeObject
+from app.models.topic import Topic, knowledge_topics
 
 logger = logging.getLogger("theoker.vectors")
 
@@ -37,6 +38,7 @@ class VectorPoint(BaseModel):
     path: str | None = None
     folder: str
     kind: str  # extension
+    topic: str = "not in a topic"
     chunks: int
     text: str  # start of the file
     x: float  # -1..1
@@ -118,8 +120,8 @@ def _groups(points: list[VectorPoint], field: str) -> list[Group]:
     return [Group(value=v, count=n) for v, n in sorted(totals.items(), key=lambda item: (-item[1], item[0]))]
 
 
-async def build_map(db: AsyncSession, user_id: UUID) -> VectorMap:
-    """The user's files, placed for drawing."""
+async def file_vectors(db: AsyncSession, user_id: UUID) -> list:
+    """Each of the user's files as one vector: the mean of its chunks."""
     mine = (
         select(
             DocumentChunk.knowledge_object_id.label("id"),
@@ -131,7 +133,12 @@ async def build_map(db: AsyncSession, user_id: UUID) -> VectorMap:
         .group_by(DocumentChunk.knowledge_object_id)
         .order_by(DocumentChunk.knowledge_object_id)
     )
-    rows = (await db.execute(mine)).all()
+    return (await db.execute(mine)).all()
+
+
+async def build_map(db: AsyncSession, user_id: UUID) -> VectorMap:
+    """The user's files, placed for drawing."""
+    rows = await file_vectors(db, user_id)
     if not rows:
         return VectorMap(points=[], total_chunks=0, model=settings.OPENAI_EMBED_MODEL, dimensions=0, method="none")
 
@@ -156,6 +163,11 @@ async def build_map(db: AsyncSession, user_id: UUID) -> VectorMap:
     async with _lock:
         coords, method = await asyncio.to_thread(_layout, key, vectors)
 
+    topic_of = dict((await db.execute(
+        select(knowledge_topics.c.knowledge_object_id, Topic.name)
+        .join(Topic, Topic.id == knowledge_topics.c.topic_id)
+        .where(Topic.user_id == user_id, Topic.kind == "topic")
+    )).all())
     points = []
     for ko_id, row, (x, y) in zip(ids, rows, coords):
         title, type_, metadata = details[ko_id]
@@ -163,10 +175,10 @@ async def build_map(db: AsyncSession, user_id: UUID) -> VectorMap:
         points.append(VectorPoint(
             id=ko_id, title=title, path=path, folder=folder_of(path),
             kind=Path(path or title).suffix.lower() or type_,
-            chunks=row.chunks, text=starts.get(ko_id, ""), x=float(x), y=float(y),
+            topic=topic_of.get(ko_id, "not in a topic"), chunks=row.chunks, text=starts.get(ko_id, ""), x=float(x), y=float(y),
         ))
     return VectorMap(
         points=points, total_chunks=sum(r.chunks for r in rows), model=settings.OPENAI_EMBED_MODEL,
         dimensions=vectors.shape[1], method=method,
-        groups={field: _groups(points, field) for field in ("folder", "kind")},
+        groups={field: _groups(points, field) for field in ("topic", "folder", "kind")},
     )

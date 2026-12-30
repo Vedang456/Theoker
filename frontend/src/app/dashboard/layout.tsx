@@ -10,7 +10,7 @@ import styles from "./dashboard.module.css";
 const NAV_ITEMS = [
   { href: "/dashboard/flow", label: "Flow", hint: "See what each part is doing" },
   { href: "/dashboard/files", label: "Files", hint: "Choose folders, build the index" },
-  { href: "/dashboard/inbox", label: "Knowledge", hint: "What is stored, by topic" },
+  { href: "/dashboard/inbox", label: "Knowledge", hint: "Your files, grouped by topic" },
   { href: "/dashboard/chat", label: "Ask", hint: "Questions and answers" },
   { href: "/dashboard/vectors", label: "Vector map", hint: "Search and see what is stored" },
 ];
