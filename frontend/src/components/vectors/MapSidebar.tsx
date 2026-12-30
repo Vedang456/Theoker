@@ -1,7 +1,7 @@
 "use client";
 
 import type { VectorMapData, VectorPoint } from "@/lib/api";
-import { FIELDS, PALETTE } from "./fields";
+import { FIELDS } from "./fields";
 import type { MapView } from "./MapFilters";
 import { muted, panel } from "./mapStyles";
 
@@ -19,7 +19,6 @@ interface Props {
 export default function MapSidebar({ data, view, colours, selected, onChange, onClear, onMove }: Props) {
   const { colourBy, filters } = view;
   const groups = data.groups[colourBy];
-  const others = groups.slice(PALETTE.length).reduce((sum, g) => sum + g.count, 0);
 
   return (
     <aside style={{ ...panel, width: 280, flexShrink: 0, overflowY: "auto", padding: 14, fontSize: "0.82rem" }}>
@@ -36,8 +35,8 @@ export default function MapSidebar({ data, view, colours, selected, onChange, on
         </>
       ) : (
         <>
-          <p style={{ fontWeight: 600, marginBottom: 8 }}>{FIELDS.find((x) => x.key === colourBy)?.label}</p>
-          {groups.slice(0, PALETTE.length).map(({ value, count }) => (
+          <p style={{ fontWeight: 600, marginBottom: 8 }}>{FIELDS.find((x) => x.key === colourBy)?.label} ({groups.length})</p>
+          {groups.map(({ value, count }) => (
             <button
               key={value}
               className="btn btn-ghost"
@@ -49,7 +48,6 @@ export default function MapSidebar({ data, view, colours, selected, onChange, on
               <span style={{ marginLeft: "auto", color: "var(--text-muted)" }}>{count}</span>
             </button>
           ))}
-          {others > 0 && <p style={muted}>Grey: {others} file(s) in smaller groups.</p>}
           <p style={{ ...muted, marginTop: 12 }}>Hover a dot to see the file. Click to keep it open. Drag to pan, scroll to zoom.</p>
         </>
       )}

@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { vectors, VectorMapData, VectorPoint } from "@/lib/api";
 import FileTable from "@/components/vectors/FileTable";
-import { OTHER, PALETTE } from "@/components/vectors/fields";
+import { colourFor, OTHER } from "@/components/vectors/fields";
 import MapFilters, { MapView, START } from "@/components/vectors/MapFilters";
 import MapSidebar from "@/components/vectors/MapSidebar";
 import { muted, panel } from "@/components/vectors/mapStyles";
@@ -41,9 +41,9 @@ function VectorMap() {
   const points = useMemo(() => data?.points ?? [], [data]);
   const { filters, query, colourBy, hideOthers } = view;
 
-  // The biggest groups get a colour of their own; the rest are grey.
+  // Every group gets a colour; the biggest get the most distinct ones.
   const colours = useMemo(
-    () => new Map((data?.groups?.[colourBy] ?? []).slice(0, PALETTE.length).map((g, i) => [g.value, PALETTE[i]])),
+    () => new Map((data?.groups?.[colourBy] ?? []).map((g, i) => [g.value, g.value === "not in a topic" ? OTHER : colourFor(i)])),
     [data, colourBy],
   );
   const colourOf = useCallback((p: VectorPoint) => colours.get(p[colourBy]) ?? OTHER, [colours, colourBy]);
