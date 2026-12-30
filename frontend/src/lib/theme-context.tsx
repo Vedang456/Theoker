@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import { createContext, useContext, useSyncExternalStore, ReactNode } from "react";
 
 type Theme = "dark" | "light";
 
@@ -32,14 +32,17 @@ export const themeInitScript = `
 })();
 `;
 
-export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<Theme>("dark");
+// The <html data-theme> attribute (set pre-paint by themeInitScript) is the source of truth.
+function subscribe(onChange: () => void) {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributeFilter: ["data-theme"] });
+  return () => observer.disconnect();
+}
+const getTheme = () => (document.documentElement.dataset.theme as Theme) || "dark";
+const getServerTheme = (): Theme => "dark";
 
-  // Sync state from the attribute set by themeInitScript (already applied pre-paint).
-  useEffect(() => {
-    const current = (document.documentElement.dataset.theme as Theme) || "dark";
-    setThemeState(current);
-  }, []);
+export function ThemeProvider({ children }: { children: ReactNode }) {
+  const theme = useSyncExternalStore(subscribe, getTheme, getServerTheme);
 
   const applyTheme = (t: Theme) => {
     document.documentElement.dataset.theme = t;
@@ -48,7 +51,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     } catch {
       /* ignore storage errors (private mode, etc.) */
     }
-    setThemeState(t);
   };
 
   const toggleTheme = () => applyTheme(theme === "dark" ? "light" : "dark");

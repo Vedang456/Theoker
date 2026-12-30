@@ -2,9 +2,8 @@
 Curator — topic normalization (V2.5).
 
 Keeps the knowledge graph tidy by merging near-duplicate category nodes
-(e.g. "Containers" → "Containerization"). Similarity is judged on the LOCAL
-embedding model (free, no rate limit), so this can run on demand without
-touching the hosted chat budget.
+(e.g. "Containers" → "Containerization"). Similarity is judged by
+embedding the topic names with OpenAI (masked like all outgoing text).
 """
 import math
 from uuid import UUID
@@ -13,8 +12,8 @@ from sqlalchemy import select, insert, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.topic import Topic, knowledge_topics
-from app.services.ollama import embed_text
-from app.services.forge import reaggregate_node
+from app.services.embeddings import embed_texts
+from app.services.forge.categorise import reaggregate_node
 
 
 def _cosine(a: list[float], b: list[float]) -> float:
@@ -75,7 +74,7 @@ async def normalize_topics(
     if len(topics) < 2:
         return {"merges": [], "pairs": [], "threshold": threshold}
 
-    embs = [await embed_text(t.name) for t, _ in topics]
+    embs = await embed_texts([t.name for t, _ in topics])
     n = len(topics)
 
     parent = list(range(n))

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
+from app.core.config import settings
 from app.core.deps import get_db, get_current_user
 from app.core.sentinel import hash_password, verify_password, create_access_token
 from app.models.user import User
@@ -16,7 +17,23 @@ from app.schemas.auth import RegisterRequest, LoginRequest, TokenResponse, UserR
 router = APIRouter()
 
 
-@router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
+def require_auth_enabled() -> None:
+    if not settings.AUTH_ENABLED:
+        raise HTTPException(status_code=403, detail="Login and register are disabled")
+
+
+@router.get("/config")
+async def auth_config():
+    """Tells the frontend whether to show login and register."""
+    return {"auth_enabled": settings.AUTH_ENABLED}
+
+
+@router.post(
+    "/register",
+    response_model=UserResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_auth_enabled)],
+)
 async def register(req: RegisterRequest, db: AsyncSession = Depends(get_db)):
     """Register a new user."""
     result = await db.execute(select(User).where(User.email == req.email))
@@ -37,7 +54,7 @@ async def register(req: RegisterRequest, db: AsyncSession = Depends(get_db)):
     return user
 
 
-@router.post("/login", response_model=TokenResponse)
+@router.post("/login", response_model=TokenResponse, dependencies=[Depends(require_auth_enabled)])
 async def login(req: LoginRequest, db: AsyncSession = Depends(get_db)):
     """Login and receive a JWT token."""
     result = await db.execute(select(User).where(User.email == req.email))

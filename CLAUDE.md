@@ -1,7 +1,12 @@
 # Theoker — Engineering Guide (V1)
 
-Theoker is a **Context Discovery Operating System**: capture information, structure it
-into Knowledge Objects, search it, and converse with it via RAG.
+Theoker is a personal assistant over your own files, mail and calendar: ask, and get the
+information with a citation. Direction and rules: `docs/Scope.md`. Target design:
+`docs/Architecture.md`. Work order: design, then backend, then frontend.
+
+The sections below describe the code **as built today**. Where `docs/Scope.md` differs (saved chat
+threads, general answers, usage limits, calendar writes), Scope is the direction and the code has not
+caught up.
 
 This file documents how the system is wired and the conventions to follow. Keep it
 current when you change architecture or process.
@@ -12,18 +17,16 @@ current when you change architecture or process.
 
 - **Backend:** FastAPI (Python 3.12), async SQLAlchemy 2.0, Alembic
 - **Frontend:** Next.js 16 (App Router) + React 19, TypeScript
-- **DB:** PostgreSQL 16 + pgvector (768-dim embeddings)
-- **Embeddings:** Ollama `nomic-embed-text` — **local** (768-dim); vectors never leave the machine
-- **Chat / reasoning:** hosted OpenAI-compatible gateway (**OpenRouter** by default; free models, key-based) — `services/llm.py`
-- **Orchestration:** Docker Compose (`postgres`, `ollama`, `backend`, `frontend`)
+- **DB:** PostgreSQL 16 + pgvector (1536-dim embeddings)
+- **Embeddings:** OpenAI `text-embedding-3-small` (1536-dim) — `services/embeddings.py`
+- **Chat / reasoning:** OpenAI `gpt-6-luna` by default (any OpenAI-compatible gateway) — `services/llm.py`
+- **Orchestration:** Docker Compose (`postgres`, `backend`, `frontend`) — not in use until CI/CD
 
-> **Split design:** embeddings stay local (Ollama, tiny model, low RAM); chat goes to a hosted
-> gateway because large chat models don't fit in local RAM. Only the question + retrieved
-> snippets are sent out — raw files and vectors stay local. Configure via `LLM_*` in `.env`.
+> **Decided 2026-12-28:** application data moves to MySQL; PostgreSQL + pgvector holds vectors only
+> (`docs/Tasks.md`, phase 2). Not built yet.
 
-> ⚠️ The frontend uses **Next.js 16 / React 19**, which differ from older releases.
-> Before writing frontend code, read the relevant guide under
-> `frontend/node_modules/next/dist/docs/` (see `frontend/AGENTS.md`).
+> **What leaves the machine:** indexed text and queries (embeddings), the first 4,000 characters of
+> each source (enrichment), question plus snippets (chat). Configure via `OPENAI_*` / `LLM_*` in `.env`.
 
 ---
 
@@ -35,11 +38,16 @@ Every domain has a name; files are prefixed accordingly. Preserve this when addi
 |--------------|-----------------------------|-----------|
 | **Sentinel** | Auth & security             | `core/sentinel.py`, `api/sentinel_auth.py` |
 | **Nexus**    | Personal context            | `api/nexus_knowledge.py`, `api/nexus_conversations.py` |
-| **Forge**    | Ingestion (extract→chunk→embed) | `services/forge.py`, `api/forge_upload.py` |
+| **Forge**    | Ingestion (extract→chunk→embed) | `services/forge/`, `api/forge_upload.py` |
 | **Orion**    | Retrieval (keyword/semantic/hybrid) | `services/orion.py`, `api/orion_search.py` |
 | **Helios**   | Reasoning (context assembly + RAG) | `services/helios.py`, `api/helios_chat.py` |
-| **Ollama**   | Embeddings only (local)     | `services/ollama.py` |
-| **LLM**      | Hosted chat (OpenRouter)    | `services/llm.py` |
+| **Watchdog** | Catalog of local files, loaded on request (skeleton) | `watchdog/` |
+| **WebWatchdog** | Notes, mail, calendar (skeleton) | `webwatchdog/` |
+| **Vision**   | Masking for local files; shared core masks everything sent to OpenAI | `vision/` |
+| **WebVision** | Masking for web content (not used by the app yet) | `webvision/` |
+| **Roadrunner** | GPU acceleration; all GPU work goes here (empty) | `roadrunner/` |
+| **Embeddings** | OpenAI embeddings       | `services/embeddings.py` |
+| **LLM**      | Chat and enrichment         | `services/llm.py` |
 
 ---
 
@@ -48,7 +56,7 @@ Every domain has a name; files are prefixed accordingly. Preserve this when addi
 ```
 User
  ├── KnowledgeObject = SOURCE (user_id FK)   # an uploaded file / note (internal)
- │     ├── DocumentChunk (chunk_text + Vector(768))
+ │     ├── DocumentChunk (chunk_text + Vector(1536))
  │     └── Topic  (many-to-many via knowledge_topics)
  └── Topic = KNOWLEDGE NODE (user_id FK; kind = topic|entity)
        └── summary  # synthesized/assimilated from member sources (kind='topic')
@@ -74,12 +82,14 @@ a **source**: `DELETE /knowledge/{id}` removes a source, re-summarizes each affe
 from its remaining sources, and prunes any node left with zero sources. (`DELETE /nodes/{id}`
 still exists for a full-category wipe but is not surfaced in the UI.)
 
-**Graph view:** the inbox has a Graph/List toggle. The Graph is an Obsidian-style
-force-directed canvas (`inbox/KnowledgeGraph.tsx`, self-contained — no graph lib) where
-blobs are category nodes (size ∝ source count), edges are shared-source co-occurrence;
-click a node for its name + summary. Node↔source links are the substrate for V6.
+**Vector Map:** `/dashboard/vectors` draws what is in the vector store: one dot per chunk (PCA of
+its embedding), lines to nearest neighbours (`api/orion_vectors.py`, `vectors/VectorCanvas.tsx`, no
+graph library). It replaced the topic graph in the UI; the `/nodes/graph` APIs remain but are unused.
 
-**Chat is ephemeral (not persisted):** the durable value lives in Knowledge Objects /
+**Adding knowledge:** one capture dialog, `dashboard/capture/Capture.tsx` (sidebar **+ Add**, N key, drop
+or paste anywhere). It fires `theoker:added` so open screens refresh. Don't add per-page input forms.
+
+**Chat is ephemeral today (saved threads are planned):** today the durable value lives in Knowledge Objects /
 the Inbox, so chat turns are *not* written to the DB — there are no `Conversation`/`Message`
 tables (dropped in migration `e4d5f6a7b8c9`). `POST /chat` returns `{answer, sources}`;
 `POST /chat/stream` is the same RAG turn over **Server-Sent Events** for a ChatGPT-style
@@ -87,13 +97,7 @@ typewriter UX, emitting `sources` (citations) → many `token` deltas → `done`
 Retrieval runs in the request handler (read-only); the streaming generator only forwards
 LLM tokens and never touches the DB. The frontend chat is a single in-session thread
 (`chat.stream()` in `api.ts`, rendered with a small markdown component + blinking cursor);
-"Clear" or a refresh wipes it. Multi-thread history returns only if a real need appears.
-
-> **Pick a small chat model.** Retrieval is local and fast (semantic search ≈ 60 ms); the
-> only slow part of a chat turn is the hosted LLM. A giant free model (100B+) can take
-> *minutes* per reply, so `LLM_CHAT_MODEL` defaults to a small fast one
-> (`nvidia/nemotron-nano-9b-v2:free`, ~seconds). Swap freely, but avoid the huge ones for
-> interactive chat.
+"Clear" or a refresh wipes it. Saved threads are now in scope (`docs/Scope.md`).
 
 **Search performance:** `document_chunks.embedding` has an **HNSW** index
 (`vector_cosine_ops`, migration `d3c4e5f6a7b8`) matching Orion's `cosine_distance` ranking,
@@ -113,6 +117,9 @@ Do not reintroduce them in V1.
 
 ## Conventions
 
+- **Auth is switched off for now** (`AUTH_ENABLED=false`): `get_current_user` returns one local user.
+  Keep routes scoped by `current_user.id` so turning auth back on needs no route changes.
+
 - **Auth scoping:** API routes filter by `current_user.id`. Never trust an owner id from
   the request body/query. Use the `_get_owned_*` helper pattern (see `nexus_knowledge.py`,
   `nexus_conversations.py`) to fetch-or-404 with ownership baked into the `WHERE`.
@@ -123,6 +130,20 @@ Do not reintroduce them in V1.
 - **Schemas** mirror the model fields; expose `user_id`, not internal joins.
 
 ---
+
+## Skeleton packages
+
+`app/vector_store/` and `app/worker/` hold only a docstring. WebWatchdog is a skeleton. Watchdog is served by `api/watchdog_files.py`; never set `source_path` on its
+sources, because Forge deletes that file after ingestion.
+
+**Flow screen:** modules report what they did through `app/core/flow.py` (in memory). Record only counts,
+names and masked text. A new module needs an entry in `frontend/src/app/dashboard/flow/modules.ts`, with an
+honest working / partial / planned state.
+
+**Outgoing rule:** only `services/llm.py` and `services/embeddings.py` call OpenAI, and both mask through
+`app/vision/core.py`. Never add another caller (`tests/test_outgoing.py` fails if you do). Helios sends
+numbered passages without titles, and marks general-knowledge answers, which show no sources.
+Put new code of that kind there. Tests live in `backend/tests/` (`.venv/bin/pytest`).
 
 ## Frontend
 
@@ -135,47 +156,24 @@ Do not reintroduce them in V1.
   in `globals.css` under `:root`/`[data-theme="dark"]` and `[data-theme="light"]` — use the
   tokens (`var(--bg-card)`, `var(--text-primary)`, …), never hard-coded colors, so both
   themes stay correct.
-- **OS-style shell:** `app/dashboard/layout.tsx` renders a desktop metaphor — a translucent
-  top menu bar (logo, active app, clock, theme toggle, user), and a "window" with
-  traffic-light controls containing a dock-style sidebar + scrollable content. OS chrome
-  tokens (`--desktop-bg`, `--window-shadow`, `--dock-bg`, …) live in `globals.css`.
+- **Shell:** `app/dashboard/layout.tsx` is a plain top bar and sidebar; each sidebar item says what its
+  screen does. The landing page is `/dashboard/flow`.
 
 ---
 
 ## Run it
 
-```bash
-# 1. Start everything (backend auto-runs `alembic upgrade head` on boot)
-docker compose up --build
-
-# 2. Pull the embedding model ONCE (~274 MB; not auto-pulled). Until this is done,
-#    search and chat-retrieval 404 with "model not found".
-docker compose exec ollama ollama pull nomic-embed-text
-
-# 3. Add your OpenRouter key for chat, then restart the backend:
-#    edit .env → LLM_API_KEY=sk-or-...   (free models: https://openrouter.ai/models?max_price=0)
-docker compose restart backend
-```
+**Do not use `docker compose` for now.** Run each service on its own; commands are in `README.md`.
+Compose returns with CI/CD (`docs/Tasks.md`, phase 7). Current state is in `docs/Working.md`, schema in
+`docs/Database.md`, plan in `docs/Tasks.md`.
 
 **Supported uploads:** text-extractable files — PDF, DOCX, ODT, RTF, TXT, MD, CSV/TSV, JSON,
 YAML, XML, HTML, and common source-code files (mapped to a normalized `type` by Forge in
-`services/forge.py` → `EXTENSION_TYPE_MAP`). Images / audio / video are deferred to the
+`services/forge/extract.py` → `EXTENSION_TYPE_MAP`). Images / audio / video are deferred to the
 Multimodal milestone (Roadmap V5); uploading them returns a clear 400.
 
 - Frontend: http://localhost:3000   ·   API + Swagger: http://localhost:8000/docs
 - Postgres is exposed on host port **5433** (container 5432) to avoid local conflicts.
-
-### Database reset
-
-The schema is delivered as a single initial Alembic migration
-(`backend/alembic/versions/6dedda0226c7_initial_schema.py`). If the migration revision
-changes, reset the volume (destroys all data — fine for local V1):
-
-```bash
-docker compose down -v && docker compose up --build
-```
-
----
 
 ## Process log
 

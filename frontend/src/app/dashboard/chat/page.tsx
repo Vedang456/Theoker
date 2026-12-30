@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { chat, ChatResponse } from "@/lib/api";
+import { chat, ChatResponse, FileSuggestion, watchdog } from "@/lib/api";
 import Markdown from "./Markdown";
 
 interface ChatMessage {
@@ -10,33 +10,111 @@ interface ChatMessage {
   sources?: ChatResponse["sources"];
 }
 
+interface Offer {
+  question: string;
+  files: FileSuggestion[];
+  chosen: string[];
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Load the chosen files and wait until they can be searched. */
+async function loadFiles(paths: string[]): Promise<string[]> {
+  for (const path of paths) await watchdog.load(path);
+  for (let attempt = 0; attempt < 90; attempt++) {
+    const { files } = await watchdog.list();
+    const mine = files.filter((f) => paths.includes(f.path));
+    if (mine.every((f) => f.state !== "loading")) {
+      return mine.filter((f) => f.state === "failed").map((f) => `${f.name}: ${f.error ?? "failed"}`);
+    }
+    await wait(1000);
+  }
+  return ["Loading is taking too long. Check the Files screen."];
+}
+
+/** The passages the answer cites, keeping their numbers, with where each file is. */
+function Sources({ message }: { message: ChatMessage }) {
+  const cited = new Set([...message.content.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1])));
+  const sources = (message.sources ?? [])
+    .map((source, i) => ({ ...source, number: i + 1 }))
+    .filter((source) => cited.has(source.number));
+  if (!sources.length) return null;
+  return (
+    <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid var(--border-color)" }}>
+      <strong style={{ fontSize: "0.75rem", textTransform: "uppercase", color: "var(--text-secondary)" }}>Sources</strong>
+      <ol style={{ margin: 0, paddingLeft: 20, marginTop: 4, fontSize: "0.85rem", color: "var(--text-secondary)" }}>
+        {sources.map((src) => (
+          <li key={src.number} value={src.number} style={{ overflowWrap: "anywhere" }}>
+            {src.title}
+            {src.path && <span style={{ display: "block", fontSize: "0.75rem" }}>{src.path}</span>}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 export default function ChatPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [streaming, setStreaming] = useState(false);
+  const [offer, setOffer] = useState<Offer | null>(null);
+  const [working, setWorking] = useState("");
 
   // Chat is ephemeral: the thread lives only in this component's state. "Clear" wipes
   // it; a page refresh does the same. The durable knowledge is the Inbox, not the chat.
   const clearChat = () => {
     setMessages([]);
     setInput("");
+    setOffer(null);
   };
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!input.trim() || loading) return;
 
-    const userMessage = input.trim();
+    const question = input.trim();
     setInput("");
-    // Push the user bubble + an empty assistant bubble we'll stream tokens into.
-    setMessages(prev => [...prev, { role: "user", content: userMessage }, { role: "assistant", content: "" }]);
+    setMessages(prev => [...prev, { role: "user", content: question }]);
+    setLoading(true);
+    // Look on this computer first. Unavailable (e.g. login switched on) just means no offer.
+    const files = await watchdog.suggest(question).catch(() => [] as FileSuggestion[]);
+    setLoading(false);
+    if (files.some(f => !f.never_send)) {
+      setOffer({ question, files, chosen: files.filter(f => !f.never_send).map(f => f.path) });
+    } else {
+      await answer(question);
+    }
+  };
+
+  const loadAndAnswer = async (chosen: Offer) => {
+    setOffer(null);
+    setLoading(true);
+    setWorking(`Loading ${chosen.chosen.length} file(s)…`);
+    let failed: string[];
+    try {
+      failed = await loadFiles(chosen.chosen);
+    } catch (err) {
+      failed = [err instanceof Error ? err.message : "Loading failed"];
+    }
+    setWorking("");
+    if (failed.length) {
+      setMessages(prev => [...prev, { role: "assistant", content: `⚠️ ${failed.join("; ")}` }]);
+    }
+    await answer(chosen.question);
+  };
+
+  const answer = async (question: string) => {
+    setOffer(null);
+    // An empty assistant bubble that tokens stream into.
+    setMessages(prev => [...prev, { role: "assistant", content: "" }]);
     setLoading(true);
     setStreaming(true);
 
     try {
       await chat.stream(
-        { message: userMessage },
+        { message: question },
         {
           onSources: (sources) => {
             setMessages(prev => {
@@ -96,7 +174,7 @@ export default function ChatPage() {
         {messages.length === 0 && (
           <div style={{ margin: "auto", textAlign: "center", color: "var(--text-muted)" }}>
             <span style={{ fontSize: "2rem", display: "block", marginBottom: 8 }}>✨</span>
-            <p>Hello! I am Helios. Ask me anything about your knowledge base.</p>
+            <p>Hello! I am Helios. Ask about your indexed files, or anything else.</p>
           </div>
         )}
 
@@ -126,18 +204,51 @@ export default function ChatPage() {
               <p style={{ lineHeight: 1.6, whiteSpace: "pre-wrap" }}>{msg.content}</p>
             )}
 
-            {msg.sources && msg.sources.length > 0 && (
-              <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid var(--border-color)" }}>
-                <strong style={{ fontSize: "0.75rem", textTransform: "uppercase", color: "var(--text-secondary)" }}>Sources</strong>
-                <ul style={{ margin: 0, paddingLeft: 20, marginTop: 4, fontSize: "0.85rem", color: "var(--text-secondary)" }}>
-                  {msg.sources.map((src, i) => (
-                    <li key={i}>{src.title} (score: {src.relevance_score.toFixed(2)})</li>
-                  ))}
-                </ul>
-              </div>
-            )}
+            <Sources message={msg} />
           </div>
         ))}
+
+        {working && <p style={{ color: "var(--text-secondary)" }}>{working}</p>}
+
+        {offer && (
+          <div style={{ alignSelf: "flex-start", maxWidth: "80%", background: "var(--bg-card)", border: "1px solid var(--accent-border)", borderRadius: 12, padding: "12px 16px" }}>
+            <p><strong>Found on your computer, not loaded yet</strong></p>
+            <ul style={{ listStyle: "none", margin: "8px 0" }}>
+              {offer.files.map(file => (
+                <li key={file.path} style={{ marginBottom: 6 }}>
+                  <label style={{ display: "flex", gap: 8, alignItems: "flex-start", overflowWrap: "anywhere" }}>
+                    <input
+                      type="checkbox"
+                      disabled={file.never_send}
+                      checked={offer.chosen.includes(file.path)}
+                      onChange={e => setOffer({
+                        ...offer,
+                        chosen: e.target.checked ? [...offer.chosen, file.path] : offer.chosen.filter(p => p !== file.path),
+                      })}
+                    />
+                    <span>
+                      {file.path}
+                      <span style={{ display: "block", fontSize: "0.8rem", color: "var(--text-secondary)" }}>
+                        {file.never_send
+                          ? "In a never-send folder, so it is not used"
+                          : `Matches ${file.terms.join(", ")}${file.hidden ? ` · ${file.hidden} value(s) will be hidden` : ""}`}
+                      </span>
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+            <p style={{ fontSize: "0.8rem", color: "var(--text-secondary)", marginBottom: 8 }}>
+              Loading sends the file&apos;s text, masked, to OpenAI.
+            </p>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button className="btn btn-primary" disabled={!offer.chosen.length} onClick={() => loadAndAnswer(offer)}>
+                Load and answer
+              </button>
+              <button className="btn btn-ghost" onClick={() => answer(offer.question)}>Answer without them</button>
+            </div>
+          </div>
+        )}
       </div>
 
       <form onSubmit={handleSend} style={{ display: "flex", gap: 12, marginTop: "auto" }}>
@@ -147,9 +258,9 @@ export default function ChatPage() {
           placeholder="Ask a question..."
           value={input}
           onChange={e => setInput(e.target.value)}
-          disabled={loading}
+          disabled={loading || !!offer}
         />
-        <button type="submit" className="btn btn-primary" disabled={loading || !input.trim()}>
+        <button type="submit" className="btn btn-primary" disabled={loading || !!offer || !input.trim()}>
           Send
         </button>
       </form>

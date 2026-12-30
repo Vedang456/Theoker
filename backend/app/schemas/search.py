@@ -19,6 +19,7 @@ class SearchResult(BaseModel):
     chunk_text: str
     score: float
     user_id: UUID
+    path: str | None = None  # where the file is, for files read from this computer
 
 
 class SearchResponse(BaseModel):

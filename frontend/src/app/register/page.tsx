@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import styles from "../login/auth.module.css";
@@ -11,8 +11,12 @@ export default function RegisterPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const { register } = useAuth();
+  const { register, authEnabled } = useAuth();
   const router = useRouter();
+
+  useEffect(() => {
+    if (!authEnabled) router.replace("/dashboard");
+  }, [authEnabled, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -27,6 +31,8 @@ export default function RegisterPage() {
       setLoading(false);
     }
   };
+
+  if (!authEnabled) return null;
 
   return (
     <div className={styles.authPage}>

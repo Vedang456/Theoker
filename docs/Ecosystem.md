@@ -1,3 +1,5 @@
+> Naming and long-term domains. Current parts: [Architecture.md](Architecture.md).
+
 # Theoker Ecosystem
 
 ## Overview

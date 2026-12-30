@@ -7,13 +7,14 @@ sqlalchemy[asyncio]==2.0.35
 asyncpg==0.30.0
 alembic==1.14.0
 pgvector==0.3.6
+numpy==2.5.5  # 2-D projection for the vector map
 
 # Auth
 python-jose[cryptography]==3.3.0
 bcrypt==4.1.3
 python-multipart==0.0.12
 
-# HTTP client (for Ollama)
+# HTTP client (for the OpenAI APIs)
 httpx==0.27.0
 
 # Document parsing

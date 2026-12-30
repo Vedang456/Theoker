@@ -4,6 +4,7 @@ File upload endpoint with Forge ingestion pipeline.
 
 Domain: Forge (Knowledge Construction Layer)
 """
+import logging
 import os
 from uuid import UUID
 
@@ -16,16 +17,13 @@ from app.models.user import User
 from app.models.knowledge_object import KnowledgeObject
 from app.models.topic import knowledge_topics
 from app.schemas.knowledge import KnowledgeResponse, UploadStatusResponse
-from app.services.forge import (
-    save_uploaded_file,
-    extract_text_from_file,
-    forge_knowledge_object,
-    prune_or_reaggregate_nodes,
-    EXTENSION_TYPE_MAP,
-)
+from app.services.forge.categorise import prune_or_reaggregate_nodes
+from app.services.forge.extract import EXTENSION_TYPE_MAP, extract_text_from_file
+from app.services.forge.pipeline import forge_knowledge_object, save_uploaded_file
 from app.db.session import async_session
 
 router = APIRouter()
+logger = logging.getLogger("theoker.forge")
 
 
 async def _run_forge_upload_pipeline(knowledge_object_id: UUID, file_path: str, file_type: str):
@@ -43,6 +41,7 @@ async def _run_forge_upload_pipeline(knowledge_object_id: UUID, file_path: str, 
 
             await forge_knowledge_object(db, knowledge_object_id)
         except Exception as e:
+            logger.exception("Forge upload pipeline failed for %s", knowledge_object_id)
             result = await db.execute(
                 select(KnowledgeObject).where(KnowledgeObject.id == knowledge_object_id)
             )

@@ -1,3 +1,5 @@
+> Original V1 requirements. Current scope: [Scope.md](Scope.md).
+
 # Theoker Product Requirements Document
 
 ## Product Name

@@ -18,6 +18,8 @@ node_modules/
 
 # Docker
 uploads/
+index_state.json
+watch_folders.json
 
 # OS
 .DS_Store

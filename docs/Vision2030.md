@@ -1,3 +1,5 @@
+> Long-term vision. Near-term scope: [Scope.md](Scope.md).
+
 # Theoker Vision
 
 ## Mission

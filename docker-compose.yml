@@ -21,22 +21,6 @@ services:
       retries: 5
 
   # ─────────────────────────────────────
-  # Ollama (LLM + Embeddings)
-  # ─────────────────────────────────────
-  ollama:
-    image: ollama/ollama
-    restart: unless-stopped
-    ports:
-      - "11434:11434"
-    volumes:
-      - ollama_data:/root/.ollama
-    healthcheck:
-      test: ["CMD-SHELL", "ollama list || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  # ─────────────────────────────────────
   # FastAPI Backend
   # ─────────────────────────────────────
   backend:
@@ -46,6 +30,11 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+    # .env holds localhost values for running services individually; override them here.
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      UPLOAD_DIR: /app/uploads
+      AUTH_ENABLED: "true"
     ports:
       - "8000:8000"
     volumes:
@@ -53,8 +42,6 @@ services:
       - uploads_data:/app/uploads
     depends_on:
       postgres:
-        condition: service_healthy
-      ollama:
         condition: service_healthy
     # Apply DB migrations before serving so a fresh `docker compose up` works out-of-the-box.
     command: sh -c "alembic upgrade head && uvicorn main:app --host 0.0.0.0 --port 8000 --reload"
@@ -81,5 +68,4 @@ services:
 
 volumes:
   postgres_data:
-  ollama_data:
   uploads_data:

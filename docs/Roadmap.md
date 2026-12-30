@@ -1,3 +1,5 @@
+> Replaced by [Tasks.md](Tasks.md) and [Scope.md](Scope.md). Kept for history.
+
 # Theoker Roadmap
 
 ## V1 — Knowledge Foundation

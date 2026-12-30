@@ -30,7 +30,7 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
     headers["Authorization"] = `Bearer ${token}`;
   }
 
-  let fetchOptions: RequestInit = {
+  const fetchOptions: RequestInit = {
     method: options.method || "GET",
     headers,
   };
@@ -61,6 +61,8 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
 // Auth
 // ─────────────────────────────────────
 export const auth = {
+  config: () => request<{ auth_enabled: boolean }>("/auth/config"),
+
   register: (data: { name: string; email: string; password: string }) =>
     request("/auth/register", { method: "POST", body: data }),
 
@@ -223,6 +225,7 @@ export interface SearchResult {
   chunk_text: string;
   score: number;
   user_id: string;
+  path: string | null;
 }
 
 export interface SearchResponse {
@@ -241,6 +244,31 @@ export const search = {
 };
 
 // ─────────────────────────────────────
+// Vector map (what is in the vector store)
+// ─────────────────────────────────────
+export interface VectorPoint {
+  id: string;
+  source_id: string;
+  title: string;
+  chunk_index: number;
+  text: string;
+  x: number;
+  y: number;
+}
+
+export interface VectorMapData {
+  points: VectorPoint[];
+  edges: { a: string; b: string; similarity: number }[];
+  total: number;
+  model: string;
+  dimensions: number;
+}
+
+export const vectors = {
+  map: () => request<VectorMapData>("/vectors/map"),
+};
+
+// ─────────────────────────────────────
 // Chat
 // ─────────────────────────────────────
 export interface SourceReference {
@@ -248,6 +276,7 @@ export interface SourceReference {
   title: string;
   chunk_text: string;
   relevance_score: number;
+  path?: string | null;
 }
 
 export interface ChatResponse {
@@ -324,4 +353,123 @@ export const chat = {
     }
     if (buffer.trim()) dispatch(buffer);
   },
+};
+
+// ─────────────────────────────────────
+// Watchdog (local files)
+// ─────────────────────────────────────
+export type FileState =
+  | "cataloged" | "loading" | "loaded" | "changed" | "missing" | "failed" | "never_send" | "unsupported";
+
+export interface WatchedFile {
+  path: string;
+  name: string;
+  size: number;
+  modified: string | null;
+  state: FileState;
+  knowledge_id: string | null;
+  error: string | null;
+}
+
+export interface Catalog {
+  folders: { path: string; exists: boolean }[];
+  never_send: string[];
+  cataloged: number;
+  loaded: number;
+  used_bytes: number;
+  limit_bytes: number;
+  matching: number;
+  files: WatchedFile[];
+}
+
+export interface FilePreview {
+  characters: number;
+  chunks: number;
+  hidden: Record<string, number>;
+  sample: string;
+}
+
+export interface FileSuggestion {
+  path: string;
+  name: string;
+  terms: string[];
+  hidden: number;
+  never_send: boolean;
+}
+
+export interface IndexStatus {
+  configured: boolean;
+  progress: {
+    running: boolean;
+    total: number;
+    done: number;
+    skipped: number;
+    removed: number;
+    error: string | null;
+  };
+  indexed?: number;
+  new?: number;
+  changed?: number;
+  deleted?: number;
+}
+
+export interface Folder {
+  path: string;
+  exists: boolean;
+}
+
+export interface Folders {
+  watch: Folder[];
+  never_send: Folder[];
+}
+
+export const watchdog = {
+  folders: () => request<Folders>("/watchdog/folders"),
+  saveFolders: (watch: string[], neverSend: string[]) =>
+    request<Folders>("/watchdog/folders", { method: "PUT", body: { watch, never_send: neverSend } }),
+  indexStatus: (code: boolean, fresh = false) =>
+    request<IndexStatus>(`/watchdog/index?include_code=${code}&fresh=${fresh}`),
+  indexStart: (code: boolean) => request("/watchdog/index", { method: "POST", body: { include_code: code } }),
+  indexStop: () => request("/watchdog/index/stop", { method: "POST" }),
+  suggest: (question: string) =>
+    request<FileSuggestion[]>("/watchdog/suggest", { method: "POST", body: { question } }),
+  list: (q = "") => request<Catalog>(`/watchdog?q=${encodeURIComponent(q)}`),
+  preview: (path: string) => request<FilePreview>("/watchdog/preview", { method: "POST", body: { path } }),
+  load: (path: string) => request("/watchdog/load", { method: "POST", body: { path, approved: true } }),
+  release: (path: string) => request<void>("/watchdog/release", { method: "POST", body: { path } }),
+};
+
+// ─────────────────────────────────────
+// Flow (what each part is doing)
+// ─────────────────────────────────────
+export interface FlowStep {
+  from: string;
+  to: string;
+  title: string;
+  detail: string;
+  data: string | null;
+}
+
+export interface FlowEvent {
+  id: number;
+  time: string;
+  module: string;
+  source: string | null;
+  title: string;
+  detail: string;
+  sent: string | null;
+}
+
+export interface FlowStatus {
+  openai_key: boolean;
+  sources: number;
+  chunks: number;
+  watch_folders: number;
+}
+
+export const flow = {
+  status: () => request<FlowStatus>("/flow/status"),
+  events: (after = 0) => request<FlowEvent[]>(`/flow/events?after=${after}`),
+  simulate: (text: string, kind: "document" | "question") =>
+    request<FlowStep[]>("/flow/simulate", { method: "POST", body: { text, kind } }),
 };

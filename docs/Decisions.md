@@ -65,3 +65,36 @@ Atlas and Omni are not separate products.
 Team Intelligence and Multimodal Intelligence are capabilities within Theoker.
 
 Status: Accepted
+
+---
+
+## ADR-008
+
+Use MySQL for application data and PostgreSQL with pgvector for vectors only.
+Supersedes ADR-001 and ADR-002. Not built yet.
+
+Status: Accepted
+
+---
+
+## ADR-009
+
+Save chat threads and load context per thread.
+
+Status: Accepted
+
+---
+
+## ADR-010
+
+Actions that change data outside Theoker require confirmation. Gmail is read-only.
+
+Status: Accepted
+
+---
+
+## ADR-011
+
+Do not ingest whole codebases. Source files are added individually, at most 10 at a time.
+
+Status: Accepted

@@ -19,6 +19,7 @@ from app.models.user import User
 from app.schemas.chat import ChatRequest, ChatResponse
 from app.services.helios import helios_generate_answer, helios_stream_answer
 from app.services.llm import LLMError
+from app.vision.core import Blocked
 
 router = APIRouter()
 
@@ -65,6 +66,9 @@ async def chat_stream(
                 yield _sse("token", delta)
         except LLMError as e:
             yield _sse("error", {"detail": e.message})
+            return
+        except Blocked as e:
+            yield _sse("error", {"detail": f"Vision blocked this request: {e}"})
             return
         yield _sse("done", {})
 

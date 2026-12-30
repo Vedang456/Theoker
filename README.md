@@ -1,18 +1,29 @@
 # Theoker
 
-> A **Context Discovery platform** — capture information from any document, let an LLM
-> structure it into an evolving knowledge graph, then search it and converse with it via
-> retrieval-augmented generation (RAG).
+> One assistant window over your own things: ask, and get the information itself with a link to
+> where it came from, without hunting through folders and apps.
 
-Theoker turns a pile of files and notes into **category-based Knowledge Objects** that
-assimilate information across sources, and a **Helios** chat agent that answers questions
-grounded *only* in your own knowledge base — ChatGPT-style, but over your documents instead
-of the open web.
+The goal is search and chat over your files, Gmail and calendar, with OpenAI answering everything
+else. See [Scope.md](docs/Scope.md).
 
-**Stack:** FastAPI · Next.js 16 / React 19 · PostgreSQL + pgvector · Ollama (local embeddings)
-· OpenRouter (hosted chat) · Docker Compose
+**Today** you can add files and notes, have them organised into topics, and chat with cited answers
+drawn only from them. Gmail, calendar, usage limits, saved threads and folder upload are not built yet.
 
-**Status:** **V2 — Knowledge Modeling — complete.** V3–V8 are scoped below as future work.
+**Stack:** FastAPI · Next.js 16 / React 19 · PostgreSQL + pgvector · OpenAI (embeddings and chat)
+
+| Document | Contents |
+|---|---|
+| [Scope.md](docs/Scope.md) | What Theoker is meant to become |
+| [Architecture.md](docs/Architecture.md) | Target design (proposal) |
+| [Watchdog.md](docs/Watchdog.md) | Watching files on your computer (design) |
+| [WebWatchdog.md](docs/WebWatchdog.md) | Watching Gmail and Calendar (design) |
+| [Vision.md](docs/Vision.md) | Security module for what reaches OpenAI (design) |
+| [UsageLimits.md](docs/UsageLimits.md) | Capping OpenAI use (design) |
+| [Tasks.md](docs/Tasks.md) | Plan, phase by phase |
+| [Working.md](docs/Working.md) | What works today, API, functions, known issues |
+| [Database.md](docs/Database.md) | Current schema |
+
+**Planned change:** application data moves to MySQL, with PostgreSQL + pgvector kept for vectors.
 
 ---
 
@@ -27,7 +38,7 @@ of the open web.
 - [API overview](#api-overview)
 - [Project structure](#project-structure)
 - [Engineering highlights](#engineering-highlights)
-- [Roadmap](#roadmap)
+- [Where it is going](#where-it-is-going)
 - [Scope & limitations](#scope--limitations)
 
 ---
@@ -37,13 +48,16 @@ of the open web.
 | Capability | Description |
 |---|---|
 | **Multi-format ingestion** | Upload PDF, DOCX, ODT, RTF, TXT, MD, CSV/TSV, JSON, YAML, XML, HTML, and common source-code files. Text is extracted, chunked, and embedded. Binary media (images/audio/video) is deferred to V5. |
-| **Local vector embeddings** | Chunks are embedded with Ollama `nomic-embed-text` (768-dim) **on your machine** — vectors never leave the host. |
-| **Semantic / keyword / hybrid search** | pgvector cosine similarity (HNSW-indexed), ILIKE keyword search, or a weighted hybrid of both. |
+| **Vector embeddings** | Chunks are embedded with OpenAI `text-embedding-3-small` (1536-dim). |
+| **Semantic / keyword / hybrid search** (API only, no search page yet) | pgvector cosine similarity (HNSW-indexed), ILIKE keyword search, or a weighted hybrid of both. |
 | **LLM knowledge modeling (V2)** | Each source is enriched by an LLM into a **summary**, plus **topics** and **entities** — auto-tagging with no manual effort. |
 | **Evolving category nodes** | Topics become **Knowledge Nodes** whose summaries are re-synthesized from all member sources. Add a file and related nodes grow; delete a source and they re-summarize or disappear. |
-| **Knowledge graph** | An Obsidian-style, force-directed canvas (hand-rolled, no graph library) where nodes are categories sized by source count and edges are shared-source co-occurrence. |
-| **Streaming RAG chat** | The **Helios** agent retrieves the most relevant chunks and answers with inline citations, streamed token-by-token over Server-Sent Events (typewriter UX, markdown rendering). Chat is **ephemeral** — the durable value is the knowledge base, not the transcript. |
-| **OS-style UI** | A desktop-metaphor shell (top menu bar, window chrome, dock sidebar) with a no-flash light/dark theme toggle. |
+| **Vector map** | See the vector store itself: each chunk as a dot, linked to its closest matches. |
+| **One-step capture** | Type, paste or drop text and files anywhere in the app, then press Add. |
+| **Streaming RAG chat** | The **Helios** agent retrieves the most relevant chunks and answers with inline citations, streamed token-by-token over Server-Sent Events (typewriter UX, markdown rendering). Chat is not saved yet. |
+| **Flow view** | A map of the modules that plays how a document or question moves through them, and shows real activity. |
+| **Watchdog** | Lists files in folders you choose; loads one after you have seen what would be sent. |
+| **Vision** | Masks sensitive values in everything sent to OpenAI. |
 
 ---
 
@@ -56,11 +70,11 @@ the system, and files are prefixed accordingly.
 |---|---|---|
 | **Sentinel** | Auth & security (JWT, password hashing) | `core/sentinel.py`, `api/sentinel_auth.py` |
 | **Nexus** | Personal context (knowledge, topics, nodes) | `api/nexus_knowledge.py`, `api/nexus_topics.py`, `api/nexus_nodes.py` |
-| **Forge** | Ingestion: extract → chunk → embed → enrich | `services/forge.py`, `api/forge_upload.py` |
+| **Forge** | Ingestion: extract → chunk → embed → enrich | `services/forge/`, `api/forge_upload.py` |
 | **Orion** | Retrieval (keyword / semantic / hybrid) | `services/orion.py`, `api/orion_search.py` |
 | **Helios** | Reasoning (context assembly + RAG) | `services/helios.py`, `api/helios_chat.py` |
-| **Ollama** | Local embeddings | `services/ollama.py` |
-| **LLM** | Hosted chat (OpenRouter) | `services/llm.py` |
+| **Embeddings** | OpenAI embeddings | `services/embeddings.py` |
+| **LLM** | Chat and enrichment | `services/llm.py` |
 
 ```mermaid
 flowchart LR
@@ -74,17 +88,18 @@ flowchart LR
         API --> Helios[Helios · RAG]
     end
 
-    Forge -->|embed| Ollama[(Ollama<br/>nomic-embed-text<br/>local)]
-    Forge -->|enrich: topics/entities/summary| LLM[(OpenRouter<br/>hosted chat)]
+    Forge -->|embed| Emb[(OpenAI<br/>embeddings)]
+    Orion -->|embed query| Emb
+    Forge -->|enrich: topics/entities/summary| LLM[(OpenAI<br/>chat)]
     Helios -->|retrieve| PG[(PostgreSQL<br/>+ pgvector)]
     Helios -->|generate| LLM
     Orion --> PG
     Forge --> PG
 ```
 
-> **Split design:** embeddings stay **local** (tiny model, low RAM, vectors never leave the
-> machine); chat goes to a **hosted** gateway because large chat models don't fit in local
-> RAM. Only the question + retrieved snippets are sent out — raw files and vectors stay local.
+> **What leaves your machine:** all indexed text and every query (embeddings), the first 4,000
+> characters of each source (enrichment), and the question with retrieved snippets (chat). Original
+> files and the database stay local.
 
 ---
 
@@ -96,7 +111,7 @@ flowchart LR
 flowchart LR
     A[Upload / Note] --> B[Extract text]
     B --> C[Chunk<br/>512 words / 64 overlap]
-    C --> D[Embed each chunk<br/>Ollama 768-dim]
+    C --> D[Embed chunks<br/>OpenAI 1536-dim]
     D --> E[Store DocumentChunks]
     E --> F[LLM enrich<br/>summary + topics + entities]
     F --> G[Link source ↔ category nodes]
@@ -128,7 +143,7 @@ then assimilated into nodes and shown nested underneath.
 ```
 User
  ├── KnowledgeObject = SOURCE (user_id FK)        # an uploaded file / note
- │     ├── DocumentChunk (chunk_text + Vector(768))
+ │     ├── DocumentChunk (chunk_text + Vector(1536))
  │     └── Topic  (many-to-many via knowledge_topics)
  └── Topic = KNOWLEDGE NODE (user_id FK; kind = topic | entity)
        └── summary   # synthesized from member sources (kind='topic')
@@ -150,54 +165,75 @@ User
 - **Backend:** FastAPI (Python 3.12), async SQLAlchemy 2.0, Alembic migrations, Pydantic v2
 - **Frontend:** Next.js 16 (App Router) + React 19, TypeScript (no UI framework — hand-built components + CSS variables)
 - **Database:** PostgreSQL 16 + `pgvector`
-- **Embeddings:** Ollama `nomic-embed-text` (local, 768-dim)
-- **Chat / reasoning:** any OpenAI-compatible gateway — **OpenRouter** by default (free models)
-- **Orchestration:** Docker Compose — `postgres`, `ollama`, `backend`, `frontend`
+- **Embeddings:** OpenAI `text-embedding-3-small` (1536-dim)
+- **Chat / reasoning:** OpenAI `gpt-6-luna` by default; any OpenAI-compatible gateway works
+- **Running it:** each service on its own; Docker Compose returns with CI/CD
 
 ---
 
 ## Getting started
 
-### Prerequisites
-- Docker + Docker Compose
-- An [OpenRouter API key](https://openrouter.ai/keys) (free) for chat
+Each service runs separately so it is easy to debug. Do not use `docker compose` for now.
 
-### Run it
+### Prerequisites
+- [uv](https://docs.astral.sh/uv/) (provides Python 3.12) and Node 20+
+- PostgreSQL 16 with pgvector. The commands below use one standalone Docker container.
+- An [OpenAI API key](https://platform.openai.com/api-keys) (paid)
+
+### First-time setup (from the repository root)
 
 ```bash
-# 1. Copy env template and add your OpenRouter key
-cp .env.example .env
-#    edit .env → LLM_API_KEY=sk-or-...   (pick a free model at https://openrouter.ai/models?max_price=0)
+cp .env.example .env          # set OPENAI_API_KEY and JWT_SECRET
 
-# 2. Start everything (backend auto-runs `alembic upgrade head` on boot)
-docker compose up --build
+set -a; source .env; set +a
+docker run -d --name theoker-postgres \
+  -e POSTGRES_USER="$POSTGRES_USER" -e POSTGRES_PASSWORD="$POSTGRES_PASSWORD" -e POSTGRES_DB="$POSTGRES_DB" \
+  -p 127.0.0.1:5433:5432 -v theoker_pgdata:/var/lib/postgresql/data pgvector/pgvector:pg16
 
-# 3. Pull the embedding model ONCE (~274 MB; not auto-pulled).
-#    Until this is done, search and chat-retrieval return "model not found".
-docker compose exec ollama ollama pull nomic-embed-text
-
-# 4. If you added the key after step 2, recreate the backend so it picks it up:
-docker compose up -d --force-recreate backend
+(cd backend && uv venv --python 3.12 .venv && uv pip install -p .venv -r requirements.txt)
+(cd frontend && npm install)
 ```
+
+### Every day
+
+Terminal 1, database and backend:
+
+```bash
+docker start theoker-postgres
+cd backend
+.venv/bin/alembic upgrade head
+.venv/bin/uvicorn main:app --reload --port 8000
+```
+
+The backend reads the `.env` at the repository root.
+
+Terminal 2, frontend:
+
+```bash
+cd frontend && npm run dev
+```
+
+Backend tests: `uv pip install -p .venv -r requirements-dev.txt`, then `.venv/bin/pytest`, in `backend/`.
+
+After changing the embedding model, or if chunks have no vectors, run `.venv/bin/python -m scripts.reembed`
+in `backend/`.
 
 | Service | URL |
 |---|---|
 | Frontend | http://localhost:3000 |
 | API + Swagger docs | http://localhost:8000/docs |
-| Postgres | host port **5433** (container 5432) |
+| Postgres | localhost:5433 |
 
-> **Tip — pick a small chat model.** Retrieval is local and fast (semantic search ≈ 60 ms);
-> the only slow part of a chat turn is the hosted LLM. A giant free model (100B+) can take
-> *minutes* per reply, so `LLM_CHAT_MODEL` defaults to a small, fast one
-> (`nvidia/nemotron-nano-9b-v2:free`, ~seconds).
-
-### Database reset
-
-The schema is delivered as Alembic migrations applied on boot. To wipe all data locally:
+Stop the database with `docker stop theoker-postgres`. To erase all data:
 
 ```bash
-docker compose down -v && docker compose up --build
+docker rm -f theoker-postgres && docker volume rm theoker_pgdata
 ```
+
+---
+
+**Login and register are switched off** with `AUTH_ENABLED=false` in `.env`; the app opens straight to
+the dashboard. Keep the backend on `127.0.0.1` (uvicorn's default) while it is off.
 
 ---
 
@@ -221,6 +257,7 @@ at `/docs`.
 | `GET` | `/nodes` | Knowledge nodes (inbox) |
 | `GET` | `/nodes/{id}` | A node + its member sources |
 | `GET` | `/nodes/graph` | Nodes + co-occurrence edges (graph view) |
+| `GET` | `/vectors/map` | Chunks projected to 2-D with neighbour links |
 | `GET` | `/search` `?query=&mode=keyword\|semantic\|hybrid` | Retrieval |
 | `POST` | `/chat` | RAG answer + citations (ephemeral) |
 | `POST` | `/chat/stream` | RAG answer streamed over SSE |
@@ -233,20 +270,26 @@ at `/docs`.
 .
 ├── backend/
 │   ├── main.py                  # FastAPI entrypoint + router wiring
-│   ├── alembic/                 # migrations (auto-applied on boot)
+│   ├── alembic/                 # migrations
+│   ├── tests/                   # pytest
 │   └── app/
 │       ├── core/                # config, deps, sentinel (auth)
 │       ├── db/                  # async engine + session
 │       ├── models/              # SQLAlchemy models
 │       ├── schemas/             # Pydantic v2 schemas
-│       ├── services/            # forge, orion, helios, ollama, llm, curator
+│       ├── services/            # forge, orion, helios, embeddings, llm, curator
+│       ├── watchdog/            # local files (skeleton)
+│       ├── webwatchdog/         # notes, mail, calendar (skeleton)
+│       ├── vision/, webvision/  # masking before OpenAI
+│       ├── vector_store/        # pgvector access (empty skeleton)
+│       ├── worker/              # background jobs (empty skeleton)
 │       └── api/                 # route handlers (ecosystem-prefixed)
 ├── frontend/
 │   └── src/
 │       ├── lib/                 # api client, auth + theme context
 │       └── app/                 # App Router pages (dashboard, inbox, chat, auth)
 ├── docs/                        # architecture, roadmap, decisions, build log
-├── docker-compose.yml
+├── docker-compose.yml           # not in use until CI/CD
 └── .env.example
 ```
 
@@ -256,8 +299,7 @@ at `/docs`.
 
 A few decisions worth calling out:
 
-- **Local-vs-hosted split** — embeddings run locally (privacy + RAM), chat runs hosted
-  (model size). Only the question and retrieved snippets ever leave the machine.
+- **Hosted models, local data** — embeddings and chat use OpenAI; the database and files stay local.
 - **Vector-search complexity** — added an **HNSW** index matching Orion's cosine ranking,
   turning semantic search from an O(N) sequential scan + full sort into approximate-NN that
   stays fast as the knowledge base grows.
@@ -272,22 +314,11 @@ A few decisions worth calling out:
 
 ---
 
-## Roadmap
+## Where it is going
 
-| Version | Theme | Status |
-|---|---|---|
-| **V1** | **Knowledge Foundation** — auth, notes, file uploads, semantic search, AI chat, Docker | ✅ Complete |
-| **V2** | **Knowledge Modeling** — topic extraction, entity extraction, auto-tagging, summaries, Knowledge Object enrichment | ✅ **Complete (this release)** |
-| **V3** | **Desktop Platform** — Tauri app, local storage, offline support | 🔜 Future |
-| **V4** | **OS Integration** — folder monitoring, automatic indexing, file watchers | 🔜 Future |
-| **V5** | **Multimodal Intelligence** — OCR, audio transcription, video understanding, screenshot processing | 🔜 Future |
-| **V6** | **Context Discovery Engine** — knowledge relationships, concept linking, context assembly, knowledge-centric retrieval | 🔜 Future |
-| **V7** | **Memory Engine** — memory snapshots, context evolution, historical reasoning | 🔜 Future |
-| **V8** | **Team Intelligence** — shared workspaces, team knowledge, permissions, organizational context | 🔜 Future |
-
-V2 deliberately lays the substrate for later milestones — the source↔node links are the
-foundation for V6's context-discovery engine, and the ingestion pipeline is built to extend
-to multimodal inputs in V5.
+Design first, then backend, then frontend: saved chat threads, OpenAI usage limits, personal
+context, Gmail and calendar through connectors and MCP. See [Scope.md](docs/Scope.md) and
+[Tasks.md](docs/Tasks.md).
 
 ---
 
@@ -298,10 +329,9 @@ is in its lifecycle:
 
 - **Single-user / flat model.** Multi-tenant workspaces, sharing, and permissions are scoped
   for **V8**, not present today.
-- **Local/dev deployment.** Ships with a development `JWT_SECRET` and Docker-Compose
-  orchestration; production hardening (secret rotation, managed Postgres, CI/CD) is future work.
-- **Free-tier hosted chat.** Default models are free OpenRouter tiers, which can rate-limit;
-  swap `LLM_CHAT_MODEL` for any OpenAI-compatible model.
+- **Local development only.** There is only a health-check test, and no CI/CD or production hardening yet, and there is a
+  default `JWT_SECRET`. See the known issues in [Working.md](docs/Working.md).
+- **Hosted models.** Indexing, search and chat need an OpenAI key with billing and send text to OpenAI.
 - **Binary media deferred.** Images/audio/video ingestion is the V5 milestone; uploading them
   today returns a clear 400.
 
@@ -309,3 +339,16 @@ is in its lifecycle:
 
 *Built as a full-stack RAG / knowledge-management project. See `docs/` for the detailed
 architecture notes, design decisions, and build log.*
+
+## Vector map
+
+Your home folder is read by default, minus everything on the never-read list (narrow it with
+`WATCH_FOLDERS` in `.env` or on the Files screen). Press **Build vector map**
+on the Files screen, or in `backend/`:
+
+```bash
+.venv/bin/python -m scripts.index               # what would be indexed; sends nothing
+.venv/bin/python -m scripts.index --run         # documents, notes, web pages
+.venv/bin/python -m scripts.index --run --code  # and code
+.venv/bin/python -m scripts.search "docker"     # query the vector database
+```

@@ -1,10 +1,8 @@
 """
-Chat / reasoning via a hosted OpenAI-compatible gateway (OpenRouter by default).
+Chat / reasoning via an OpenAI-compatible Chat Completions API (OpenAI by default).
 
-Why hosted: large chat models don't fit in local RAM on most dev machines.
-OpenRouter exposes an OpenAI-compatible Chat Completions API, offers free models,
-and is key-based. Embeddings are NOT handled here — they stay local (Ollama);
-see app.services.ollama.embed_text.
+Prompts are masked by Vision before they are sent, and values restored in the reply.
+Embeddings are handled separately: see app.services.embeddings.
 """
 import asyncio
 import json
@@ -12,7 +10,9 @@ from typing import AsyncIterator
 
 import httpx
 
+from app.core import flow
 from app.core.config import settings
+from app.vision.core import StreamRestorer, mask, restore
 
 
 class LLMError(Exception):
@@ -36,31 +36,31 @@ def _extract_error_message(response: httpx.Response) -> str:
         return response.text[:300] or f"HTTP {response.status_code}"
 
 
-async def chat_completion(prompt: str, system_prompt: str = "") -> str:
-    """Chat completion via the configured OpenAI-compatible endpoint (OpenRouter)."""
-    if not settings.LLM_API_KEY:
+async def chat_completion(prompt: str, system_prompt: str = "", source: str = "helios") -> str:
+    """Chat completion via the configured OpenAI-compatible endpoint ."""
+    if not settings.llm_api_key:
         raise LLMError(
             503,
-            "LLM_API_KEY is not set. Add your OpenRouter key to .env "
-            "(LLM_API_KEY=...) and recreate the backend (docker compose up -d backend).",
+            "No chat API key. Set OPENAI_API_KEY in .env (or LLM_API_KEY for another gateway) "
+            "and restart the backend.",
         )
 
     messages = []
     if system_prompt:
         messages.append({"role": "system", "content": system_prompt})
-    messages.append({"role": "user", "content": prompt})
+    masked = mask(prompt)
+    flow.record("vision", "Masked a prompt", f"{len(masked.values)} value(s) hidden", source=source)
+    flow.record("openai", "Sent a prompt", settings.LLM_CHAT_MODEL, sent=masked.text, source="vision")
+    messages.append({"role": "user", "content": masked.text})
 
     headers = {
-        "Authorization": f"Bearer {settings.LLM_API_KEY}",
+        "Authorization": f"Bearer {settings.llm_api_key}",
         "Content-Type": "application/json",
-        # OpenRouter attribution (optional / ignored by other gateways).
-        "HTTP-Referer": settings.LLM_APP_REFERER,
-        "X-Title": settings.LLM_APP_TITLE,
     }
     payload = {"model": settings.LLM_CHAT_MODEL, "messages": messages}
     url = f"{settings.LLM_BASE_URL.rstrip('/')}/chat/completions"
 
-    # Free models get transiently rate-limited upstream — retry a couple times briefly.
+    # Rate limits are often transient — retry a couple of times briefly.
     max_attempts = 3
     async with httpx.AsyncClient(timeout=120.0) as client:
         for attempt in range(1, max_attempts + 1):
@@ -76,7 +76,8 @@ async def chat_completion(prompt: str, system_prompt: str = "") -> str:
 
             # Success: a real completion with choices.
             if response.status_code == 200 and isinstance(data, dict) and data.get("choices"):
-                return data["choices"][0]["message"]["content"]
+                flow.record("vision", "Received the reply", "real values put back", source="openai")
+                return restore(data["choices"][0]["message"]["content"], masked.values)
 
             # Otherwise it's an error. Note: OpenRouter sometimes returns HTTP 200 with an
             # embedded {"error": {...}} and no choices, so derive the real status + message.
@@ -97,8 +98,7 @@ async def chat_completion(prompt: str, system_prompt: str = "") -> str:
                 raise LLMError(
                     429,
                     f"Chat model '{settings.LLM_CHAT_MODEL}' is rate-limited right now "
-                    f"({message}). Try again shortly or pick a different free model "
-                    "(LLM_CHAT_MODEL) — see https://openrouter.ai/models?max_price=0",
+                    f"({message}). Try again shortly or set a different LLM_CHAT_MODEL.",
                 )
             raise LLMError(status if status >= 400 else 502, message)
 
@@ -115,27 +115,29 @@ async def chat_completion_stream(
     turning a multi-second wait into a typewriter stream. Raises LLMError before the first
     token if the provider rejects the request (auth, rate-limit, bad model).
     """
-    if not settings.LLM_API_KEY:
+    if not settings.llm_api_key:
         raise LLMError(
             503,
-            "LLM_API_KEY is not set. Add your OpenRouter key to .env "
-            "(LLM_API_KEY=...) and recreate the backend (docker compose up -d backend).",
+            "No chat API key. Set OPENAI_API_KEY in .env (or LLM_API_KEY for another gateway) "
+            "and restart the backend.",
         )
 
     messages = []
     if system_prompt:
         messages.append({"role": "system", "content": system_prompt})
-    messages.append({"role": "user", "content": prompt})
+    masked = mask(prompt)
+    flow.record("vision", "Masked a prompt", f"{len(masked.values)} value(s) hidden", source="helios")
+    flow.record("openai", "Sent a prompt", settings.LLM_CHAT_MODEL, sent=masked.text, source="vision")
+    messages.append({"role": "user", "content": masked.text})
 
     headers = {
-        "Authorization": f"Bearer {settings.LLM_API_KEY}",
+        "Authorization": f"Bearer {settings.llm_api_key}",
         "Content-Type": "application/json",
-        "HTTP-Referer": settings.LLM_APP_REFERER,
-        "X-Title": settings.LLM_APP_TITLE,
     }
     payload = {"model": settings.LLM_CHAT_MODEL, "messages": messages, "stream": True}
     url = f"{settings.LLM_BASE_URL.rstrip('/')}/chat/completions"
 
+    restorer = StreamRestorer(masked.values)
     async with httpx.AsyncClient(timeout=120.0) as client:
         try:
             async with client.stream("POST", url, headers=headers, json=payload) as response:
@@ -146,7 +148,7 @@ async def chat_completion_stream(
                     if status == 429:
                         message = (
                             f"Chat model '{settings.LLM_CHAT_MODEL}' is rate-limited right now "
-                            f"({message}). Try again shortly or pick a different free model."
+                            f"({message}). Try again shortly or set a different LLM_CHAT_MODEL."
                         )
                     raise LLMError(status if status >= 400 else 502, message)
 
@@ -168,8 +170,11 @@ async def chat_completion_stream(
                     choices = chunk.get("choices") or []
                     if choices:
                         delta = (choices[0].get("delta") or {}).get("content")
-                        if delta:
-                            yield delta
+                        if delta and (text := restorer.feed(delta)):
+                            yield text
+                if rest := restorer.flush():
+                    yield rest
+                flow.record("vision", "Received the reply", "real values put back", source="openai")
         except httpx.RequestError as e:
             raise LLMError(502, f"Could not reach chat provider: {e}") from e
 

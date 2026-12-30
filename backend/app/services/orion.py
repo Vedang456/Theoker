@@ -6,15 +6,29 @@ Domain: Orion
 Responsibilities: Semantic Search, Keyword Search, Hybrid Search, Ranking
 Goal: Discover relevant knowledge rather than simply locate documents.
 """
+import re
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import case, or_, select
 
 from app.models.knowledge_object import KnowledgeObject
 from app.models.document_chunk import DocumentChunk
-from app.services.ollama import embed_text
+from app.services.embeddings import embed_text
 from app.schemas.search import SearchResult
+
+
+STOPWORDS = frozenset(
+    "a about an and are as at be by did do does for from how i in is it me my of on or "
+    "that the this to was what when where which who why with you".split()
+)
+
+
+def keyword_terms(query: str) -> list[str]:
+    """The words worth matching. Falls back to the whole query if none are left."""
+    words = (w.strip(".-") for w in re.findall(r"[\w+#.-]+", query.lower()))
+    terms = list(dict.fromkeys(w for w in words if w and w not in STOPWORDS))
+    return terms[:12] or [query]
 
 
 async def orion_keyword_search(
@@ -23,11 +37,15 @@ async def orion_keyword_search(
     user_id: UUID,
     limit: int = 10,
 ) -> list[SearchResult]:
-    """Orion keyword search — PostgreSQL ILIKE on chunk text, scoped to the user.
+    """Orion keyword search — chunks containing any query word, most words first.
 
     `user_id` is required (no default): scoping must never be accidentally omitted, or a
     caller would search every user's chunks.
     """
+    terms = keyword_terms(query)
+    matches = [DocumentChunk.chunk_text.icontains(term, autoescape=True) for term in terms]
+    hits = sum(case((match, 1), else_=0) for match in matches)
+
     stmt = (
         select(
             DocumentChunk.chunk_text,
@@ -35,15 +53,15 @@ async def orion_keyword_search(
             KnowledgeObject.title,
             KnowledgeObject.type,
             KnowledgeObject.user_id,
+            hits.label("hits"),
         )
         .join(KnowledgeObject, DocumentChunk.knowledge_object_id == KnowledgeObject.id)
-        .where(DocumentChunk.chunk_text.ilike(f"%{query}%"))
+        .where(or_(*matches))
         .where(KnowledgeObject.user_id == user_id)
+        .order_by(hits.desc())
+        .limit(limit)
     )
-
-    stmt = stmt.limit(limit)
-    result = await db.execute(stmt)
-    rows = result.all()
+    rows = (await db.execute(stmt)).all()
 
     return [
         SearchResult(
@@ -51,7 +69,7 @@ async def orion_keyword_search(
             title=row.title,
             type=row.type,
             chunk_text=row.chunk_text,
-            score=1.0,
+            score=round(row.hits / len(terms), 4),
             user_id=row.user_id,
         )
         for row in rows
