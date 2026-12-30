@@ -6,7 +6,6 @@ import {
   knowledge, nodes as nodesApi, topics as topicsApi,
   KnowledgeNode, KnowledgeNodeDetail, SourceBrief,
 } from "@/lib/api";
-import { ADDED_EVENT } from "../capture/Capture";
 
 export default function InboxPage() {
   const [nodeList, setNodeList] = useState<KnowledgeNode[]>([]);
@@ -26,17 +25,6 @@ export default function InboxPage() {
 
   useEffect(() => {
     loadGraph();
-    // Something was added from the capture dialog. The second load covers a slow commit.
-    let later: ReturnType<typeof setTimeout>;
-    const onAdded = () => {
-      loadGraph();
-      later = setTimeout(loadGraph, 1500);
-    };
-    window.addEventListener(ADDED_EVENT, onAdded);
-    return () => {
-      window.removeEventListener(ADDED_EVENT, onAdded);
-      clearTimeout(later);
-    };
   }, [loadGraph]);
 
   // Live refresh for as long as anything is still being processed.
@@ -103,7 +91,7 @@ export default function InboxPage() {
     <div style={{ maxWidth: 980, width: "100%", margin: "0 auto" }}>
       <h2 style={{ marginBottom: 8 }}>Knowledge Inbox</h2>
       <p style={{ color: "var(--text-secondary)", fontSize: "0.88rem", marginBottom: 24 }}>
-        Press <strong>N</strong>, or drop or paste anything into the app. It is sorted into topics automatically. Files indexed from your computer are not sorted into
+        Files indexed from your computer are not sorted into
         topics: search them on the <Link href="/dashboard/vectors">Vector map</Link>.
       </p>
 

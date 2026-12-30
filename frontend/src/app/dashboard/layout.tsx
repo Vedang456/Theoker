@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useTheme } from "@/lib/theme-context";
 import { useRouter, usePathname } from "next/navigation";
 import { useEffect } from "react";
-import Capture from "./capture/Capture";
 import styles from "./dashboard.module.css";
 
 const NAV_ITEMS = [
@@ -52,7 +51,6 @@ function Sidebar() {
   const pathname = usePathname();
   return (
     <aside className={styles.sidebar}>
-      <Capture />
       <nav className={styles.nav}>
         {NAV_ITEMS.map((item) => (
           <Link

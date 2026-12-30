@@ -28,6 +28,12 @@ def catalog(fresh: bool = False) -> list[CatalogEntry]:
     return entries
 
 
+def forget() -> None:
+    """Drop the cached list, after something on disk was changed by the app."""
+    global _cache
+    _cache = None
+
+
 def find(path: str) -> CatalogEntry | None:
     """An entry for `path` only if Watchdog itself would list it."""
     return next((e for e in catalog() if str(e.path) == path), None)

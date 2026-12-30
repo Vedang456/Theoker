@@ -35,7 +35,7 @@ MAX_BYTES = 2 * 1024 * 1024
 BATCH_CHUNKS = 128
 TOKENS_PER_MINUTE = 800_000  # kept under the account's limit
 VECTOR_BYTES = 6144
-_LOCK = 746_1001  # one indexing run at a time, across the app and the command line
+LOCK = 746_1001  # one indexing run at a time, across the app and the command line
 
 
 @dataclass
@@ -44,6 +44,18 @@ class Plan:
     changed: list[CatalogEntry] = field(default_factory=list)
     deleted: list[str] = field(default_factory=list)  # paths
     indexed: int = 0
+
+
+async def status(user_id: UUID, include_code: bool, fresh: bool) -> dict:
+    """Is the vector map up to date? Compares names and dates; reads no file."""
+    result = {"configured": bool(settings.watch_folders), "progress": progress.__dict__}
+    if progress.running or not result["configured"]:
+        return result
+    plan = await make_plan(user_id, include_code, fresh)
+    counts = {"new": len(plan.new), "changed": len(plan.changed), "deleted": len(plan.deleted)}
+    return result | counts | {
+        "indexed": plan.indexed, "changes": sum(counts.values()), "first_build": not plan.indexed,
+    }
 
 
 @dataclass
@@ -71,6 +83,14 @@ def _skipped() -> dict[str, str]:
 
 def _save_skipped(skipped: dict[str, str]) -> None:
     Path(settings.INDEX_STATE_FILE).write_text(json.dumps(skipped))
+
+
+def rename_skipped(old: str, new: str) -> None:
+    """Keep refused files remembered when they are moved."""
+    skipped = _skipped()
+    moved = {(new + k[len(old):] if k == old or k.startswith(old + "/") else k): v for k, v in skipped.items()}
+    if moved != skipped:
+        _save_skipped(moved)
 
 
 async def _known(db, user_id: UUID, paths: list[str] | None = None) -> dict[str, tuple[UUID, str, str]]:
@@ -207,7 +227,7 @@ async def _store(user_id: UUID, group: list[tuple], limit: int, used: int) -> in
 async def run(user_id: UUID, include_code: bool) -> Progress:
     """Do one update. Safe to run again after a stop or a failure."""
     async with engine.connect() as lock:
-        if not await lock.scalar(sql("SELECT pg_try_advisory_lock(:k)"), {"k": _LOCK}):
+        if not await lock.scalar(sql("SELECT pg_try_advisory_lock(:k)"), {"k": LOCK}):
             progress.running, progress.error = False, "Another indexing run is already going."
             return progress
         try:
@@ -254,7 +274,7 @@ async def run(user_id: UUID, include_code: bool) -> Progress:
             progress.error = str(e)[:300]
         finally:
             progress.running = False
-            await lock.execute(sql("SELECT pg_advisory_unlock(:k)"), {"k": _LOCK})
+            await lock.execute(sql("SELECT pg_advisory_unlock(:k)"), {"k": LOCK})
     return progress
 
 

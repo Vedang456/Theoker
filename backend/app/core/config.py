@@ -51,6 +51,8 @@ class Settings(BaseSettings):
     NEVER_SEND_FOLDERS: str = ""
     SPACE_LIMIT_MB: int = 1024
     # Remembers files the indexer refused, so they are not reported as new each time.
+    # Where the dots of the vector map were last placed.
+    MAP_CACHE_FILE: str = str(BACKEND_DIR / "vector_map_cache.npz")
     INDEX_STATE_FILE: str = str(BACKEND_DIR / "index_state.json")
     # Folders chosen on the Files screen. When present it replaces the two settings above.
     FOLDERS_FILE: str = str(BACKEND_DIR / "watch_folders.json")

@@ -19,6 +19,7 @@ node_modules/
 # Docker
 uploads/
 index_state.json
+vector_map_cache.npz
 watch_folders.json
 
 # OS

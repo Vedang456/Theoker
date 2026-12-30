@@ -98,7 +98,7 @@ user, `/auth/register` and `/auth/login` return 403, and requests from other ori
 | | `forge_knowledge_object` | Ingestion pipeline |
 | | `save_uploaded_file` | Write upload to disk |
 | `services/orion.py` | `orion_{keyword,semantic,hybrid}_search` | Retrieval, scoped by user |
-| `api/orion_vectors.py` | `vector_map`, `project_2d`, `nearest_pairs` | Vector map data (PCA, cosine neighbours) |
+| `api/orion/vectors.py` | `vector_map`, `project_2d`, `nearest_pairs` | Vector map data (PCA, cosine neighbours) |
 | `services/helios.py` | `helios_assemble_context`, `helios_build_prompt` | Context and prompt |
 | | `helios_generate_answer`, `helios_stream_answer` | RAG answer |
 | | `_results_to_sources` | Citations |
@@ -113,8 +113,8 @@ user, `/auth/register` and `/auth/login` return 403, and requests from other ori
 
 Pages: `/`, `/login`, `/register`, `/dashboard/inbox`, `/dashboard/vectors`, `/dashboard/chat`. There is no Home screen: `/` and
 `/dashboard` redirect to the inbox, and the sidebar is the navigation.
-Adding happens in one capture dialog (`dashboard/capture/Capture.tsx`): sidebar **+ Add**, the N key, or
-drop or paste anywhere. There is no search page. All backend calls live in `frontend/src/lib/api.ts`; the JWT is kept in
+Files are added from the watched folders (the vector map build); the Vector map screen has search. API calls
+live in `frontend/src/lib/api/`; the JWT is kept in
 `localStorage` as `theoker_token`.
 
 ## 7. Phase 0 changes (2026-12-28)
@@ -122,7 +122,7 @@ drop or paste anywhere. There is no search page. All backend calls live in `fron
 | Change | Where |
 |---|---|
 | Enrichment failures are logged and saved as `metadata.enrichment_error`; a successful retry clears it | `services/forge/` |
-| Upload pipeline failures are logged | `api/forge_upload.py` |
+| Upload pipeline failures are logged | `api/forge/` |
 | HNSW index declared on the model | `models/document_chunk.py` |
 | Root `.env` is loaded from any directory; defaults point to localhost | `core/config.py`, `.env`, `.env.example` |
 | Compose sets its own container hostnames (file validated, not run) | `docker-compose.yml` |

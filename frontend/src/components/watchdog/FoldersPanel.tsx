@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Folders, watchdog } from "@/lib/api";
-import styles from "./files.module.css";
+import styles from "../panels.module.css";
 
 type Kind = "watch" | "never_send";
 

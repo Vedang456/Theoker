@@ -17,7 +17,14 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from app.core.config import settings
 from app.services.embeddings import EmbeddingError
 from app.vision.core import Blocked
-from app.api import sentinel_auth, nexus_knowledge, forge_upload, orion_search, helios_chat, nexus_topics, nexus_nodes, orion_vectors, watchdog_files, flow_view
+from app.api import watchdog
+from app.api.flow import view as flow_view
+from app.api.forge import upload
+from app.api.helios import chat
+from app.api.nexus import knowledge, nodes, topics
+from app.api.orion import search, vectors
+from app.api.sentinel import auth
+from app.watchdog.errors import WatchdogError
 
 app = FastAPI(
     title="Theoker",
@@ -50,6 +57,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+@app.exception_handler(WatchdogError)
+async def watchdog_error_handler(_: Request, exc: WatchdogError):
+    return JSONResponse(status_code=exc.status, content={"detail": exc.message})
+
+
 @app.exception_handler(EmbeddingError)
 async def embedding_error_handler(_: Request, exc: EmbeddingError):
     """Search and chat embed the query first; report provider failures readably."""
@@ -73,17 +85,17 @@ async def database_down_handler(_: Request, exc: OSError):
 
 
 # Register routers — ecosystem naming
-app.include_router(sentinel_auth.router, prefix="/auth", tags=["Sentinel — Auth"])
-app.include_router(nexus_knowledge.router, prefix="/knowledge", tags=["Nexus — Knowledge"])
-app.include_router(nexus_topics.router, prefix="/topics", tags=["Nexus — Topics"])
-app.include_router(nexus_nodes.router, prefix="/nodes", tags=["Nexus — Knowledge Nodes"])
-app.include_router(forge_upload.router, prefix="/upload", tags=["Forge — Upload"])
-app.include_router(orion_search.router, prefix="/search", tags=["Orion — Search"])
-app.include_router(orion_vectors.router, prefix="/vectors", tags=["Orion — Vector map"])
-app.include_router(helios_chat.router, prefix="/chat", tags=["Helios — Chat"])
+app.include_router(auth.router, prefix="/auth", tags=["Sentinel — Auth"])
+app.include_router(knowledge.router, prefix="/knowledge", tags=["Nexus — Knowledge"])
+app.include_router(topics.router, prefix="/topics", tags=["Nexus — Topics"])
+app.include_router(nodes.router, prefix="/nodes", tags=["Nexus — Knowledge Nodes"])
+app.include_router(upload.router, prefix="/upload", tags=["Forge — Upload"])
+app.include_router(search.router, prefix="/search", tags=["Orion — Search"])
+app.include_router(vectors.router, prefix="/vectors", tags=["Orion — Vector map"])
+app.include_router(chat.router, prefix="/chat", tags=["Helios — Chat"])
 
 
-app.include_router(watchdog_files.router, prefix="/watchdog", tags=["Watchdog — local files"])
+app.include_router(watchdog.router, prefix="/watchdog", tags=["Watchdog — local files"])
 app.include_router(flow_view.router, prefix="/flow", tags=["Flow — activity and dry run"])
 
 

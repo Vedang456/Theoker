@@ -68,11 +68,11 @@ the system, and files are prefixed accordingly.
 
 | Domain | Responsibility | Key files |
 |---|---|---|
-| **Sentinel** | Auth & security (JWT, password hashing) | `core/sentinel.py`, `api/sentinel_auth.py` |
-| **Nexus** | Personal context (knowledge, topics, nodes) | `api/nexus_knowledge.py`, `api/nexus_topics.py`, `api/nexus_nodes.py` |
-| **Forge** | Ingestion: extract → chunk → embed → enrich | `services/forge/`, `api/forge_upload.py` |
-| **Orion** | Retrieval (keyword / semantic / hybrid) | `services/orion.py`, `api/orion_search.py` |
-| **Helios** | Reasoning (context assembly + RAG) | `services/helios.py`, `api/helios_chat.py` |
+| **Sentinel** | Auth & security (JWT, password hashing) | `core/sentinel.py`, `api/sentinel/` |
+| **Nexus** | Personal context (knowledge, topics, nodes) | `api/nexus/` |
+| **Forge** | Ingestion: extract → chunk → embed → enrich | `services/forge/`, `api/forge/` |
+| **Orion** | Retrieval (keyword / semantic / hybrid) | `services/orion.py`, `api/orion/` |
+| **Helios** | Reasoning (context assembly + RAG) | `services/helios.py`, `api/helios/` |
 | **Embeddings** | OpenAI embeddings | `services/embeddings.py` |
 | **LLM** | Chat and enrichment | `services/llm.py` |
 

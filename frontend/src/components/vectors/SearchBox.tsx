@@ -2,17 +2,19 @@
 
 import { useState } from "react";
 import { search, SearchResult } from "@/lib/api";
-import styles from "../files/files.module.css";
+import styles from "../panels.module.css";
+import MovePanel from "../watchdog/MovePanel";
 
 /** Search the vector database directly, without asking the chat model. */
-export default function SearchBox() {
+export default function SearchBox({ onMoved }: { onMoved: () => void }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [moving, setMoving] = useState<string | null>(null);
 
-  const run = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const run = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!query.trim()) return;
     setBusy(true);
     setError("");
@@ -50,9 +52,22 @@ export default function SearchBox() {
               <strong>{r.title}</strong> <span className={styles.muted}>match {r.score.toFixed(2)}</span>
               {r.path && <span className={styles.muted}>{r.path}</span>}
               <span className={styles.snippet}>{r.chunk_text}</span>
+              {r.path && (
+                <button className="btn btn-ghost" onClick={() => setMoving(r.path)}>Move or rename</button>
+              )}
             </li>
           ))}
         </ul>
+      )}
+      {moving && (
+        <MovePanel
+          path={moving}
+          onClose={() => setMoving(null)}
+          onMoved={() => {
+            run();
+            onMoved();
+          }}
+        />
       )}
     </section>
   );

@@ -8,6 +8,10 @@ asyncpg==0.30.0
 alembic==1.14.0
 pgvector==0.3.6
 numpy==2.5.5  # 2-D projection for the vector map
+scikit-learn==1.7.2  # PCA and t-SNE for the vector map
+scipy==1.18.1
+joblib==1.5.2
+threadpoolctl
 
 # Auth
 python-jose[cryptography]==3.3.0

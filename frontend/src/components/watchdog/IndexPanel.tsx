@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { IndexStatus, watchdog } from "@/lib/api";
-import styles from "./files.module.css";
+import styles from "../panels.module.css";
 
 /** Says whether the vector map is out of date. It never updates on its own. */
 export default function IndexPanel({ onDone }: { onDone?: () => void }) {
@@ -64,8 +64,8 @@ export default function IndexPanel({ onDone }: { onDone?: () => void }) {
   }
 
   const { progress } = status;
-  const changes = (status.new ?? 0) + (status.changed ?? 0) + (status.deleted ?? 0);
-  const first = !status.indexed;
+  const changes = status.changes ?? 0;
+  const first = status.first_build ?? false;
 
   return (
     <section className={styles.panel}>

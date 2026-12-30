@@ -20,7 +20,7 @@ export const STATE_LABEL: Record<ModuleState, string> = {
 
 export const MODULES: FlowModule[] = [
   { id: "uploads", name: "Uploads & notes", short: "What you add", x: 105, y: 170, state: "working",
-    does: "Takes files and text you add by hand.", today: "Add button, N key, drop or paste.",
+    does: "Takes files and text you add by hand.", today: "Upload API only. Files now come from your folders.",
     code: "api/forge_upload.py, api/nexus_knowledge.py" },
   { id: "watchdog", name: "Watchdog", short: "Your folders", x: 105, y: 300, state: "partial",
     does: "Lists files in folders you choose and loads one only when you approve.",

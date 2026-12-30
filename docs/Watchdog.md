@@ -46,6 +46,9 @@ Limit of this: a file that was never loaded is found by its words, not by its me
 - **Vector map:** built and updated only when you ask: the button on Files or Vector map, or
   `python -m scripts.index --run` (add `--code` for code) in `backend/`. Without `--run` it only counts.
   Search it with `python -m scripts.search "question"`. No per-file summaries are made.
+- **Move / rename:** `POST /watchdog/move` and `POST /watchdog/rename`, for files in the map and folders
+  holding them. Neither overwrites, leaves the watched folders, changes a file's type or takes anything
+  out of a never-send folder, and nothing is re-embedded.
 - **Picks up only:** documents (PDF, DOCX, ODT, RTF), notes and text (TXT, MD, RST), web pages (HTML),
   code (Python, C/C++, Solidity, JavaScript/TypeScript, Java, C#, Kotlin, Swift, Go, Rust, Ruby, PHP,
   shell, CSS) and Docker files. No other config, data or image files.
@@ -72,7 +75,7 @@ Limit of this: a file that was never loaded is found by its words, not by its me
 
 ## Code
 
-`backend/app/watchdog/` and `api/watchdog_files.py`, secured by [Vision](Vision.md). Set `WATCH_FOLDERS` and
+`backend/app/watchdog/` and `api/watchdog/`, secured by [Vision](Vision.md). Set `WATCH_FOLDERS` and
 `NEVER_SEND_FOLDERS` in `.env`. `python -m app.watchdog FOLDER` lists what
 would be cataloged.
 

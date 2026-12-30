@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Catalog, FilePreview, FileState, watchdog, WatchedFile } from "@/lib/api";
-import styles from "./files.module.css";
-import IndexPanel from "./IndexPanel";
-import FoldersPanel from "./FoldersPanel";
+import styles from "@/components/panels.module.css";
+import IndexPanel from "@/components/watchdog/IndexPanel";
+import FoldersPanel from "@/components/watchdog/FoldersPanel";
+import MovePanel from "@/components/watchdog/MovePanel";
 
 const STATE: Record<FileState, string> = {
   cataloged: "Listed only",
@@ -24,6 +25,7 @@ export default function FilesPage() {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<{ file: WatchedFile; preview: FilePreview } | null>(null);
+  const [moving, setMoving] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [typed, setTyped] = useState("");
@@ -80,6 +82,8 @@ export default function FilesPage() {
       <IndexPanel key={version} onDone={refresh} />
       <FoldersPanel onChange={() => setVersion((v) => v + 1)} />
 
+      {moving && <MovePanel path={moving} onClose={() => setMoving(null)} onMoved={refresh} />}
+
       {!catalog && !error && <p className={styles.muted}>Listing your files…</p>}
 
       {catalog && catalog.folders.length > 0 && (
@@ -133,7 +137,7 @@ export default function FilesPage() {
             <span className={styles.muted}>{file.size ? size(file.size) : ""}</span>
             <span className={`${styles.state} ${styles[file.state] ?? ""}`}>{STATE[file.state]}</span>
             <div className={styles.actions}>
-              {["cataloged", "changed", "failed"].includes(file.state) && (
+              {file.actions.includes("preview") && (
                 <button
                   className="btn btn-ghost"
                   disabled={busy}
@@ -142,7 +146,10 @@ export default function FilesPage() {
                   Preview
                 </button>
               )}
-              {file.knowledge_id && (
+              {file.actions.includes("move") && (
+                <button className="btn btn-ghost" onClick={() => setMoving(file.path)}>Move</button>
+              )}
+              {file.actions.includes("release") && (
                 <button className="btn btn-ghost" disabled={busy} onClick={() => act(() => watchdog.release(file.path))}>
                   Release
                 </button>

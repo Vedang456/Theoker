@@ -32,15 +32,15 @@ current when you change architecture or process.
 
 ## Ecosystem naming convention
 
-Every domain has a name; files are prefixed accordingly. Preserve this when adding code.
+Every domain has a name, used for its folder under `app/api/`. Preserve this when adding code.
 
 | Domain       | Purpose                     | Key files |
 |--------------|-----------------------------|-----------|
-| **Sentinel** | Auth & security             | `core/sentinel.py`, `api/sentinel_auth.py` |
-| **Nexus**    | Personal context            | `api/nexus_knowledge.py`, `api/nexus_conversations.py` |
-| **Forge**    | Ingestion (extract→chunk→embed) | `services/forge/`, `api/forge_upload.py` |
-| **Orion**    | Retrieval (keyword/semantic/hybrid) | `services/orion.py`, `api/orion_search.py` |
-| **Helios**   | Reasoning (context assembly + RAG) | `services/helios.py`, `api/helios_chat.py` |
+| **Sentinel** | Auth & security             | `core/sentinel.py`, `api/sentinel/` |
+| **Nexus**    | Personal context            | `api/nexus/` |
+| **Forge**    | Ingestion (extract→chunk→embed) | `services/forge/`, `api/forge/` |
+| **Orion**    | Retrieval (keyword/semantic/hybrid) | `services/orion.py`, `api/orion/` |
+| **Helios**   | Reasoning (context assembly + RAG) | `services/helios.py`, `api/helios/` |
 | **Watchdog** | Catalog of local files, loaded on request (skeleton) | `watchdog/` |
 | **WebWatchdog** | Notes, mail, calendar (skeleton) | `webwatchdog/` |
 | **Vision**   | Masking for local files; shared core masks everything sent to OpenAI | `vision/` |
@@ -82,12 +82,12 @@ a **source**: `DELETE /knowledge/{id}` removes a source, re-summarizes each affe
 from its remaining sources, and prunes any node left with zero sources. (`DELETE /nodes/{id}`
 still exists for a full-category wipe but is not surfaced in the UI.)
 
-**Vector Map:** `/dashboard/vectors` draws what is in the vector store: one dot per chunk (PCA of
-its embedding), lines to nearest neighbours (`api/orion_vectors.py`, `vectors/VectorCanvas.tsx`, no
-graph library). It replaced the topic graph in the UI; the `/nodes/graph` APIs remain but are unused.
+**Vector Map:** `/dashboard/vectors` draws one dot per file (mean of its chunk vectors), placed by PCA then
+t-SNE (`services/vector_map.py`), with filters and colouring by folder or type.
 
-**Adding knowledge:** one capture dialog, `dashboard/capture/Capture.tsx` (sidebar **+ Add**, N key, drop
-or paste anywhere). It fires `theoker:added` so open screens refresh. Don't add per-page input forms.
+**Adding knowledge:** files come from the watched folders: the **Build vector map** button or
+`scripts/index.py` (`watchdog/indexer.py`). It never runs on its own. The upload API remains but has no
+screen. Move and rename go through `POST /watchdog/move` and `/watchdog/rename` (`watchdog/relocate.py`).
 
 **Chat is ephemeral today (saved threads are planned):** today the durable value lives in Knowledge Objects /
 the Inbox, so chat turns are *not* written to the DB — there are no `Conversation`/`Message`
@@ -121,8 +121,7 @@ Do not reintroduce them in V1.
   Keep routes scoped by `current_user.id` so turning auth back on needs no route changes.
 
 - **Auth scoping:** API routes filter by `current_user.id`. Never trust an owner id from
-  the request body/query. Use the `_get_owned_*` helper pattern (see `nexus_knowledge.py`,
-  `nexus_conversations.py`) to fetch-or-404 with ownership baked into the `WHERE`.
+  the request body/query. Use the `_get_owned_*` helper pattern (see `api/nexus/knowledge.py`) to fetch-or-404 with ownership baked into the `WHERE`.
 - **DB sessions:** request handlers use the `get_db` dependency (commits on success,
   rolls back on error). Background tasks (Forge pipeline) open their **own**
   `async_session()` and commit explicitly — they outlive the request.
@@ -133,7 +132,7 @@ Do not reintroduce them in V1.
 
 ## Skeleton packages
 
-`app/vector_store/` and `app/worker/` hold only a docstring. WebWatchdog is a skeleton. Watchdog is served by `api/watchdog_files.py`; never set `source_path` on its
+`app/vector_store/` and `app/worker/` hold only a docstring. WebWatchdog is a skeleton. Watchdog is served by `api/watchdog/`; never set `source_path` on its
 sources, because Forge deletes that file after ingestion.
 
 **Flow screen:** modules report what they did through `app/core/flow.py` (in memory). Record only counts,
@@ -145,9 +144,18 @@ honest working / partial / planned state.
 numbered passages without titles, and marks general-knowledge answers, which show no sources.
 Put new code of that kind there. Tests live in `backend/tests/` (`.venv/bin/pytest`).
 
+## Code layout
+
+- Backend: routes are thin and grouped by domain (`app/api/<domain>/`), request models in `app/schemas/`,
+  logic in `app/watchdog/` and `app/services/`. Watchdog refusals raise `WatchdogError`; `main.py` turns
+  them into responses.
+- Frontend: pages in `src/app/`, shared pieces in `src/components/<area>/`, one API file per domain in
+  `src/lib/api/`. The frontend displays and sends requests; rules (what can be done, warnings, groupings)
+  come from the backend.
+
 ## Frontend
 
-- API client: `src/lib/api.ts` — all backend calls go through `request()`; JWT pulled from
+- API client: `src/lib/api/` — all backend calls go through `request()`; JWT pulled from
   `localStorage` (`theoker_token`).
 - Auth state: `src/lib/auth-context.tsx`.
 - **Theme:** `src/lib/theme-context.tsx` provides light/dark via a `data-theme` attribute on
